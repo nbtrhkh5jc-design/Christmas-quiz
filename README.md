@@ -2,7 +2,7 @@
 
 A live Christmas quiz for the whole family. One screen hosts (a TV, laptop or iPad) and everyone plays on their own phone. No app or account needed.
 
-**Play here:** https://nbtrhkh5jc-design.github.io/christmas-quiz/
+**Play here:** https://nbtrhkh5jc-design.github.io/Christmas-quiz/
 
 ## How to host
 
