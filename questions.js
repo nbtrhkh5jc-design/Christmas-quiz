@@ -219,5 +219,44 @@ window.ROUNDS = [
       { type: "num", q: "In what year was The Polar Express film released?", n: 2004, d: 2 },
       { type: "num", q: "In The Twelve Days of Christmas, how many drummers are drumming?", n: 12, d: 1 }
     ]
+  },
+  {
+    id: "music",
+    title: "Name that carol",
+    blurb: "Listen to Frostbite's tune and name the carol.",
+    questions: [
+      { type: "music", tune: "jingle", q: "Name that carol!", a: ["Jingle Bells", "Deck the Halls", "Good King Wenceslas", "We Wish You a Merry Christmas"], c: 0, d: 1 },
+      { type: "music", tune: "silent", q: "Name that carol!", a: ["Silent Night", "The First Noel", "O Come, All Ye Faithful", "Joy to the World"], c: 0, d: 1 },
+      { type: "music", tune: "wish", q: "Name that carol!", a: ["We Wish You a Merry Christmas", "Jingle Bells", "Deck the Halls", "Hark! The Herald Angels Sing"], c: 0, d: 1 },
+      { type: "music", tune: "deck", q: "Name that carol!", a: ["Deck the Halls", "God Rest Ye Merry, Gentlemen", "We Wish You a Merry Christmas", "O Christmas Tree"], c: 0, d: 1 },
+      { type: "music", tune: "joy", q: "Name that carol!", a: ["Joy to the World", "Hark! The Herald Angels Sing", "O Come, All Ye Faithful", "Silent Night"], c: 0, d: 2 },
+      { type: "music", tune: "tree", q: "Name that carol!", a: ["O Christmas Tree", "We Three Kings", "The First Noel", "Good King Wenceslas"], c: 0, d: 2 },
+      { type: "music", tune: "wenceslas", q: "Name that carol!", a: ["Good King Wenceslas", "God Rest Ye Merry, Gentlemen", "Hark! The Herald Angels Sing", "We Three Kings"], c: 0, d: 2 },
+      { type: "music", tune: "hark", q: "Name that carol!", a: ["Hark! The Herald Angels Sing", "O Come, All Ye Faithful", "Joy to the World", "The First Noel"], c: 0, d: 2 },
+      { type: "music", tune: "faithful", q: "Name that carol!", a: ["O Come, All Ye Faithful", "Hark! The Herald Angels Sing", "Silent Night", "O Christmas Tree"], c: 0, d: 3 },
+      { type: "music", tune: "noel", q: "Name that carol!", a: ["The First Noel", "Silent Night", "We Three Kings", "God Rest Ye Merry, Gentlemen"], c: 0, d: 3 },
+      { type: "music", tune: "godrest", q: "Name that carol!", a: ["God Rest Ye Merry, Gentlemen", "We Three Kings", "Good King Wenceslas", "Deck the Halls"], c: 0, d: 3 },
+      { type: "music", tune: "kings", q: "Name that carol!", a: ["We Three Kings", "God Rest Ye Merry, Gentlemen", "The First Noel", "O Christmas Tree"], c: 0, d: 3 }
+    ]
+  },
+  {
+    id: "buzzer",
+    title: "Buzzer round",
+    blurb: "First to buzz answers out loud. Get it wrong and the others can steal it!",
+    questions: [
+      { type: "buzz", q: "What is the name of the snowman in Frozen?", answer: "Olaf", d: 1 },
+      { type: "buzz", q: "What colour is the Grinch?", answer: "Green", d: 1 },
+      { type: "buzz", q: "What do you call a baby reindeer?", answer: "A calf", d: 2 },
+      { type: "buzz", q: "What was the name of Ebenezer Scrooge's dead business partner?", answer: "Jacob Marley", d: 2 },
+      { type: "buzz", q: "How do you say Merry Christmas in Spanish?", answer: "Feliz Navidad", d: 1 },
+      { type: "buzz", q: "Who wrote A Christmas Carol?", answer: "Charles Dickens", d: 1 },
+      { type: "buzz", q: "What is the name of the elf played by Will Ferrell in Elf?", answer: "Buddy", d: 1 },
+      { type: "buzz", q: "On the first day of Christmas, what did my true love give to me?", answer: "A partridge in a pear tree", d: 1 },
+      { type: "buzz", q: "What is the day after Christmas Day called in the UK?", answer: "Boxing Day", d: 1 },
+      { type: "buzz", q: "Name the three gifts the Wise Men brought.", answer: "Gold, frankincense and myrrh", d: 2 },
+      { type: "buzz", q: "What is the name of the boy left behind in Home Alone?", answer: "Kevin", d: 1 },
+      { type: "buzz", q: "Which Christmas ballet features the Sugar Plum Fairy?", answer: "The Nutcracker", d: 2 },
+      { type: "buzz", q: "What is the name of the Grinch's town?", answer: "Whoville", d: 2 }
+    ]
   }
 ];

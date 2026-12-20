@@ -17,12 +17,16 @@ A live Christmas quiz for the whole family. One screen hosts (a TV, laptop or iP
    - **Frostbite's gamble:** players bet 25%, 50% or all their points on the next question. Tap **Lock in the bets**.
    - **Room challenge:** a silly challenge for the room. Tap the winner (or winners) for 250 points, then carry on.
 
+After the last question, Frostbite hands out joke awards (Fastest Thumbs, Most Sabotaged, Snowball Champion and more) before the winner is revealed.
+
 Players can also tap emoji reactions on their phones to make them float up the big screen.
 
 ## Rounds and options
 
-- Nine rounds: Christmas films, songs and lyrics, emoji, around the world, picture round (flags), food and drink, festive trivia, true or false, and closest wins (type a number, nearest guess scores most).
-- 152 questions in all. Choose 3, 5, 7, 10 or all questions per round.
+- Eleven rounds: Christmas films, songs and lyrics, emoji, around the world, picture round (flags), food and drink, festive trivia, true or false, closest wins (type a number, nearest guess scores most), name that carol (the iPad plays a traditional carol tune, tap **Play the tune again** to repeat it) and the buzzer round.
+- **Buzzer round:** the first phone to buzz answers out loud. Tap **Show answer** if you need to check, then **Right!** (500 points) or **Wrong** (they're locked out and buzzers reopen for everyone else).
+- **Your own rounds:** in the lobby, tap **Family questions** or **Photo round** to add your own questions, with a right answer and one to three wrong ones. For the photo round, choose photos from the iPad. They show on the big screen only. Your questions are saved on the iPad for next time. If a round is empty, it's skipped.
+- 177 questions built in. Choose 3, 5, 7, 10 or all questions per round.
 - **Teams: Elves vs Reindeer** splits players into two teams. Tap a name in the lobby to swap their team. The team score is the average of its players, so uneven teams are fair.
 
 ## Tips

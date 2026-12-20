@@ -82,6 +82,10 @@ window.Frostbite = (() => {
       "{n} brave fools are gambling. I do love a gamble. Especially when you lose!",
       "The bets are in. {n} of you have risked your points. This should be fun."
     ],
+    awards: [
+      "Before I reveal the winner, I've made up some awards. Mostly so I can be rude about you.",
+      "Awards time! I spent all of thirty seconds on these. You're welcome."
+    ],
     final: [
       "Fine. FINE. {winner} wins. I'm going back to my freezer. Bah, humbug!",
       "{winner} wins?! I demand a recount! Merry... ugh... Christmas, everyone."
