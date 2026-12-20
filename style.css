@@ -245,3 +245,10 @@ input.code{text-transform:uppercase;letter-spacing:.35em;font-weight:800;text-al
 .players .settings{flex:1;min-height:0;overflow:auto}
 .opt{min-height:36px;padding:4px 10px;font-size:14px}
 .settings h3{font-size:15px;margin:8px 0 4px}
+.chips.many .chip{font-size:16px;padding:3px 10px}
+.players .chips.many{max-height:30vh}
+.votes{max-height:52vh;overflow:auto;padding:4px}
+/* reactions stay in the lower part of the screen so answers stay readable */
+.react{animation:floatlow 2.8s ease-out forwards;opacity:.9}
+.react .re{font-size:clamp(36px,4.5vw,56px)}
+@keyframes floatlow{0%{transform:translateY(0) scale(.6);opacity:0}15%{opacity:.95;transform:translateY(-12vh) scale(1.05)}100%{transform:translateY(-42vh) scale(1);opacity:0}}

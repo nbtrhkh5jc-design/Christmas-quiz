@@ -310,6 +310,7 @@ const Host = (() => {
   function onReact(pid, m) {
     const i = m.e | 0, now = Date.now(); if (i < 0 || i >= REACTS.length || now - (reactAt[pid] || 0) < 600) return;
     reactAt[pid] = now;
+    if (document.querySelectorAll(".react").length >= 14) return; // keep floods smooth on an iPad
     const el = document.createElement("div"); el.className = "react";
     el.style.left = (8 + Math.random() * 84) + "%";
     el.innerHTML = `<span class="re">${REACTS[i]}</span><span class="rn"></span>`; el.querySelector(".rn").textContent = g.players[pid]?.name || "";
@@ -496,7 +497,7 @@ const Host = (() => {
         </div>
         <div class="players">
           <h2>${ps.length ? `${ps.length} player${ps.length > 1 ? "s" : ""} ready` : "Waiting for players to join…"}</h2>
-          ${g.teams ? `<div class="muted-text">Tap a name to swap their team.</div>` : ""}<div class="chips">${ps.map(p => `<span class="chip ${conns.has(p.pid) ? "" : "off"} ${seenChips.has(p.pid) ? "" : "new"} ${g.teams ? "t" + p.team : ""}" ${g.teams ? `data-team="${esc(p.pid)}"` : ""}>${g.teams ? `<small>${TEAMS[p.team]}</small> ` : ""}${esc(p.name)}<button type="button" data-kick="${esc(p.pid)}" aria-label="Remove ${esc(p.name)}">×</button></span>`).join("")}</div>
+          ${g.teams ? `<div class="muted-text">Tap a name to swap their team.</div>` : ""}<div class="chips ${ps.length > 12 ? "many" : ""}">${ps.map(p => `<span class="chip ${conns.has(p.pid) ? "" : "off"} ${seenChips.has(p.pid) ? "" : "new"} ${g.teams ? "t" + p.team : ""}" ${g.teams ? `data-team="${esc(p.pid)}"` : ""}>${g.teams && ps.length <= 12 ? `<small>${TEAMS[p.team]}</small> ` : ""}${esc(p.name)}<button type="button" data-kick="${esc(p.pid)}" aria-label="Remove ${esc(p.name)}">×</button></span>`).join("")}</div>
           <div class="settings">
             <h3>Rounds (${total} questions)</h3>
             <div class="opts">${ROUNDS.map(r => `<label class="opt"><input type="checkbox" data-round="${r.id}" ${g.rounds.includes(r.id) ? "checked" : ""}>${esc(r.title)}</label>`).join("")}</div>
@@ -583,7 +584,7 @@ const Host = (() => {
     if (e.type === "sabotage") {
       const tally = {}; Object.values(e.votes).forEach(t => tally[t] = (tally[t] || 0) + 1);
       el.innerHTML = e.resolved ? (e.target ? `<div class="challenge">${esc(g.players[e.target]?.name)} is frozen for the next question!</div>` : "")
-        : `<div class="muted-text">Vote on your phones! ${Object.keys(e.votes).length} of ${on.length} voted.</div><div class="bars">${ranked().filter(p => tally[p.pid]).map(p => `<div class="lb"><span>${esc(p.name)}</span><i style="width:${tally[p.pid] / Math.max(1, on.length) * 100}%"></i><b>${tally[p.pid]}</b></div>`).join("")}</div>`;
+        : `<div class="muted-text">Vote on your phones! ${Object.keys(e.votes).length} of ${on.length} voted.</div><div class="bars">${ranked().filter(p => tally[p.pid]).sort((a, b) => tally[b.pid] - tally[a.pid]).slice(0, 6).map(p => `<div class="lb"><span>${esc(p.name)}</span><i style="width:${tally[p.pid] / Math.max(1, on.length) * 100}%"></i><b>${tally[p.pid]}</b></div>`).join("")}</div>`;
       if (!e.resolved && on.length && Object.keys(e.votes).length >= on.length) resolveEvent();
     } else if (e.type === "taprace") {
       const now = Date.now(), toGo = e.start - now, left = e.start + e.dur - now;
