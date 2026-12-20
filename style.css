@@ -194,3 +194,54 @@ input.code{text-transform:uppercase;letter-spacing:.35em;font-weight:800;text-al
 @keyframes enter{from{transform:translateY(60px) scale(.6);opacity:0}to{transform:none;opacity:1}}
 @keyframes jitter{0%{transform:translate(0,0)}50%{transform:translate(3px,-2px)}100%{transform:translate(-2px,1px)}}
 @media (max-width:820px),(orientation:portrait){.event{grid-template-columns:minmax(0,1fr)}.fbbig{max-width:220px}}
+
+/* ---------- more interaction ---------- */
+.react{position:fixed;bottom:-80px;z-index:55;display:flex;flex-direction:column;align-items:center;pointer-events:none;animation:floatup 3.1s ease-out forwards}
+.react .re{font-size:clamp(44px,6vw,72px);line-height:1}
+.react .rn{font-weight:800;font-size:16px;background:rgba(0,0,0,.45);border-radius:999px;padding:2px 10px;margin-top:2px;max-width:40vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@keyframes floatup{0%{transform:translateY(0) scale(.6);opacity:0}15%{opacity:1;transform:translateY(-20vh) scale(1.1)}100%{transform:translateY(-85vh) scale(1);opacity:0}}
+.reacts{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:6px}
+.reacts button{width:52px;height:52px;border-radius:50%;border:0;background:rgba(0,0,0,.25);font-size:26px;line-height:1;display:grid;place-items:center}
+.reacts button.sent{animation:pop .4s ease-out}
+.votes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;width:min(460px,100%)}
+.vote{min-height:56px;border-radius:16px;border:3px solid transparent;background:var(--cream);color:var(--ink);font-weight:800;font-size:18px;padding:8px;display:flex;flex-direction:column;align-items:center;justify-content:center}
+.vote small{font-weight:600;font-size:13px;opacity:.7}
+.vote.on{background:var(--gold);border-color:#fff}
+.pfb.small{width:90px}
+.snowball{width:min(62vw,260px);aspect-ratio:1;border-radius:50%;border:0;background:radial-gradient(circle at 35% 30%,#fff,#dfeaf5 55%,#a9bfd6);box-shadow:0 12px 30px rgba(0,0,0,.35),inset -10px -14px 24px rgba(80,110,150,.35);font:800 64px/1 var(--ui);color:var(--red);touch-action:manipulation;-webkit-user-select:none;user-select:none}
+.snowball.hit{animation:squish .12s ease-out}
+.snowball:disabled{opacity:.6}
+@keyframes squish{50%{transform:scale(.92)}}
+.numform{display:flex;gap:10px}
+.numform input{flex:1;font-size:28px;font-weight:800;text-align:center;padding:10px;border-radius:14px;border:2px solid #e3cfb0;color:var(--ink);background:#fff;min-width:0}
+.numbox{background:var(--cream);color:var(--ink);border-radius:18px;padding:18px 22px;font-weight:800;font-size:clamp(22px,2.6vw,34px);text-align:center}
+.numbox.right{box-shadow:0 0 0 5px var(--gold)}
+.guesses{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;justify-content:center}
+.guesses span{background:rgba(0,0,0,.25);border-radius:999px;padding:4px 14px;font-weight:700;font-size:18px}
+.guesses span.win{background:var(--b)}
+.guesses i{font-style:normal;color:var(--gold)}
+.who span.lost{background:#8a1022}
+.live{display:flex;flex-direction:column;gap:8px}
+.bars{display:flex;flex-direction:column;gap:6px}
+.lb{display:grid;grid-template-columns:minmax(0,9em) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:18px}
+.lb span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb i{display:block;height:18px;border-radius:999px;background:var(--b);transition:width .25s}
+.countdown{font:800 clamp(34px,5vw,64px)/1 var(--ui);color:var(--red);text-align:center}
+.countdown.go{color:var(--b)}
+.teams{display:flex;flex-direction:column;gap:6px;margin-bottom:6px}
+.team{display:grid;grid-template-columns:8.5em minmax(0,1fr) auto;gap:10px;align-items:center;font-weight:800}
+.tbar2{height:14px;border-radius:999px;background:rgba(0,0,0,.3);overflow:hidden}
+.tbar2 i{display:block;height:100%}
+.team.t0 i,.chip.t0{background:#1f9d55}.team.t1 i,.chip.t1{background:#b5651d}
+.chip.t1{border-color:#d9853a}
+.chip small{font-size:13px;opacity:.85}
+.tt{font-size:12px;border-radius:999px;padding:1px 8px;vertical-align:middle}
+.tt.t0{background:#1f9d55}.tt.t1{background:#b5651d}
+.teamwin{margin:0;text-align:center;font-weight:800;font-size:22px;color:var(--gold)}
+.teamwin span{color:var(--cream);opacity:.8;font-size:17px;margin-left:8px}
+.pans.tf{grid-template-columns:repeat(2,minmax(0,1fr))}
+.pans.tf .ans{min-height:110px;justify-content:center;font-size:24px}
+.players .chips{flex:none;max-height:24vh;min-height:48px}
+.players .settings{flex:1;min-height:0;overflow:auto}
+.opt{min-height:36px;padding:4px 10px;font-size:14px}
+.settings h3{font-size:15px;margin:8px 0 4px}

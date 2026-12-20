@@ -10,7 +10,20 @@ A live Christmas quiz for the whole family. One screen hosts (a TV, laptop or iP
 2. Everyone scans the QR code, or opens the link and types the 4-letter code and their name.
 3. Pick your rounds, the time per question and how many questions per round, then tap **Start the quiz**.
 4. Tap **Start round**, then **Next question** after each answer reveal. Space or the right arrow key works too on a keyboard.
-5. Frostbite the grumpy snowman will interrupt now and then. Tap **Carry on** to get back to the quiz. In room challenges, tap the winner before you carry on.
+5. Frostbite the grumpy snowman will interrupt now and then. Tap **Carry on** to get back to the quiz. His surprises:
+   - **Double points**, **Quick-fire** (7 seconds), **Frozen** (the leader scores nothing next question) and **Snow thief** (the leader's points go to last place).
+   - **Snowball fight:** everyone taps the snowball on their phone for 10 seconds. The top 3 win 300, 200 and 100 points.
+   - **Sabotage:** everyone votes on their phone to freeze one player. Tap **Count the votes**, or it counts itself when everyone has voted.
+   - **Frostbite's gamble:** players bet 25%, 50% or all their points on the next question. Tap **Lock in the bets**.
+   - **Room challenge:** a silly challenge for the room. Tap the winner (or winners) for 250 points, then carry on.
+
+Players can also tap emoji reactions on their phones to make them float up the big screen.
+
+## Rounds and options
+
+- Nine rounds: Christmas films, songs and lyrics, emoji, around the world, picture round (flags), food and drink, festive trivia, true or false, and closest wins (type a number, nearest guess scores most).
+- 152 questions in all. Choose 3, 5, 7, 10 or all questions per round.
+- **Teams: Elves vs Reindeer** splits players into two teams. Tap a name in the lobby to swap their team. The team score is the average of its players, so uneven teams are fair.
 
 ## Tips
 

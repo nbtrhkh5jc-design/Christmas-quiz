@@ -58,6 +58,30 @@ window.Frostbite = (() => {
       "Just popping in to say {random} has been very suspicious. Carry on.",
       "{leader} is in the lead? I'll be having words with the elves about that."
     ],
+    sabotage: [
+      "Time for some treachery! Grab your phones and vote for one player to freeze. Whoever gets the most votes scores nothing on the next question!",
+      "I can't freeze you all, so you'll have to betray each other. Vote on your phones! The most popular victim gets frozen solid."
+    ],
+    sabotaged: [
+      "The room has spoken! {name} is frozen solid for the next question. Mwah ha ha!",
+      "{n} votes for {name}! Into the freezer you go. No points for you next question."
+    ],
+    taprace: [
+      "Snowball fight! When I say go, tap the snowball on your phone as fast as you can. The top three throwers win points. Ready your fingers!",
+      "Let's see how fast those festive fingers are. Tap the snowball on your phone like your Christmas depends on it! Top three win points."
+    ],
+    tapwin: [
+      "{name} threw {n} snowballs! Disgustingly energetic. Have some points.",
+      "And the snowball champion is {name}, with {n} throws. My nose is still ringing."
+    ],
+    gamble: [
+      "Fancy a gamble? Bet some of your points on the next question using your phone. Get it right and you win the bet. Get it wrong and the points are MINE!",
+      "Feeling lucky, punks? Choose your bet on your phone. Right answer doubles your stake back. Wrong answer, and I keep it!"
+    ],
+    gambled: [
+      "{n} brave fools are gambling. I do love a gamble. Especially when you lose!",
+      "The bets are in. {n} of you have risked your points. This should be fun."
+    ],
     final: [
       "Fine. FINE. {winner} wins. I'm going back to my freezer. Bah, humbug!",
       "{winner} wins?! I demand a recount! Merry... ugh... Christmas, everyone."
@@ -73,7 +97,7 @@ window.Frostbite = (() => {
     "Pull your best grumpy snowman face. Grumpier than mine!",
     "Name as many of Santa's reindeer as you can in 20 seconds."
   ];
-  const TITLES = { double: "Double points!", steal: "Snow thief!", quick: "Quick-fire!", freeze: "Frozen solid!", challenge: "Room challenge!", taunt: "Frostbite says…" };
+  const TITLES = { double: "Double points!", steal: "Snow thief!", quick: "Quick-fire!", freeze: "Frozen solid!", challenge: "Room challenge!", taunt: "Frostbite says…", sabotage: "Sabotage!", taprace: "Snowball fight!", gamble: "Frostbite's gamble" };
   const QUIPS = {
     none: ["Ha! Not one of you knew that!", "Nobody? Wonderful. My favourite kind of answer.", "Brilliant. A room full of empty heads. I love it."],
     all: ["Pah! Too easy. I'll speak to the question writer.", "Everyone got it? How dreadfully festive.", "Show-offs, the lot of you."],

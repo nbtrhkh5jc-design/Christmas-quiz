@@ -25,7 +25,10 @@ window.ROUNDS = [
       { q: "What is the family's surname in National Lampoon's Christmas Vacation?", a: ["Griswold", "McCallister", "Bailey", "Cratchit"], c: 0, d: 2 },
       { q: "Arthur Christmas was made by the studio behind Wallace and Gromit. What is it called?", a: ["Aardman", "Pixar", "DreamWorks", "Laika"], c: 0, d: 3 },
       { q: "In the animated film The Snowman (1982), where do the boy and the snowman fly to?", a: ["A party at the North Pole", "The Moon", "Santa's toy factory in Lapland", "London"], c: 0, d: 2, fact: "They fly to a snowmen's party and meet Father Christmas." },
-      { q: "In Gremlins, which of these is NOT one of the rules for looking after a mogwai?", a: ["Never let it get cold", "Never get it wet", "Keep it away from bright light", "Never feed it after midnight"], c: 0, d: 3 }
+      { q: "In Gremlins, which of these is NOT one of the rules for looking after a mogwai?", a: ["Never let it get cold", "Never get it wet", "Keep it away from bright light", "Never feed it after midnight"], c: 0, d: 3 },
+      { q: "In The Holiday, what do Cameron Diaz's and Kate Winslet's characters swap for Christmas?", a: ["Houses", "Cars", "Jobs", "Dogs"], c: 0, d: 1 },
+      { q: "What is the name of George Bailey's home town in It's a Wonderful Life?", a: ["Bedford Falls", "Whoville", "Pottersville Springs", "Hawkins"], c: 0, d: 3, fact: "In the nightmare version without George, it becomes Pottersville." },
+      { q: "In Jingle All the Way, which toy is Arnold Schwarzenegger's character desperate to buy?", a: ["Turbo Man", "Buzz Lightyear", "Robo Ranger", "Captain Comet"], c: 0, d: 2 }
     ]
   },
   {
@@ -48,7 +51,10 @@ window.ROUNDS = [
       { q: "Who first sang Santa Baby, back in 1953?", a: ["Eartha Kitt", "Marilyn Monroe", "Ella Fitzgerald", "Peggy Lee"], c: 0, d: 3 },
       { q: "Which former Beatle released Wonderful Christmastime in 1979?", a: ["Paul McCartney", "John Lennon", "George Harrison", "Ringo Starr"], c: 0, d: 2 },
       { q: "Finish the lyric: \"Dashing through the snow, in a one-horse open...\"", a: ["sleigh", "sledge", "cart", "carriage"], c: 0, d: 1 },
-      { q: "Good King Wenceslas looked out on the Feast of Stephen. On what date is that feast?", a: ["26 December", "6 January", "24 December", "1 January"], c: 0, d: 3, fact: "St Stephen's Day is Boxing Day." }
+      { q: "Good King Wenceslas looked out on the Feast of Stephen. On what date is that feast?", a: ["26 December", "6 January", "24 December", "1 January"], c: 0, d: 3, fact: "St Stephen's Day is Boxing Day." },
+      { q: "Who had a 1973 Christmas hit with Step into Christmas?", a: ["Elton John", "David Bowie", "Rod Stewart", "Cliff Richard"], c: 0, d: 2 },
+      { q: "I Wish It Could Be Christmas Everyday was a 1973 hit for which band?", a: ["Wizzard", "Slade", "Mud", "Showaddywaddy"], c: 0, d: 2 },
+      { q: "Finish the song title: Have Yourself a Merry Little...", a: ["Christmas", "Holiday", "Snow Day", "Winter"], c: 0, d: 1 }
     ]
   },
   {
@@ -94,7 +100,10 @@ window.ROUNDS = [
       { q: "In Caracas, Venezuela, some people travel to early Christmas morning mass in an unusual way. How?", a: ["On roller skates", "On horseback", "By boat", "On stilts"], c: 0, d: 3 },
       { q: "Many Finnish families visit which hot place on Christmas Eve?", a: ["The sauna", "A hot spring", "The bakery", "A volcano"], c: 0, d: 2 },
       { q: "In Denmark, whoever finds the whole hidden what in the Christmas rice pudding wins a prize?", a: ["Almond", "Coin", "Cherry", "Button"], c: 0, d: 2 },
-      { q: "Spain's enormous Christmas lottery, drawn on 22 December, has what nickname?", a: ["El Gordo (The Fat One)", "El Rey (The King)", "La Bomba (The Bomb)", "El Toro (The Bull)"], c: 0, d: 3 }
+      { q: "Spain's enormous Christmas lottery, drawn on 22 December, has what nickname?", a: ["El Gordo (The Fat One)", "El Rey (The King)", "La Bomba (The Bomb)", "El Toro (The Bull)"], c: 0, d: 3 },
+      { q: "In Germany, children leave out their shoes on the night of 5 December, hoping which saint will fill them?", a: ["St Nicholas", "St Stephen", "St Lucia", "St Martin"], c: 0, d: 2 },
+      { q: "In the Czech Republic, which fish is traditionally kept alive in the bathtub before Christmas dinner?", a: ["Carp", "Salmon", "Cod", "Trout"], c: 0, d: 2 },
+      { q: "In Mexico, the poinsettia is called flor de Nochebuena. What does Nochebuena mean?", a: ["Christmas Eve", "Good morning", "New Year", "Red star"], c: 0, d: 3 }
     ]
   },
   {
@@ -137,7 +146,10 @@ window.ROUNDS = [
       { q: "What are pigs in blankets?", a: ["Sausages wrapped in bacon", "Sausage rolls", "Pork pies", "Ham sandwiches"], c: 0, d: 1 },
       { q: "Pandoro, a tall star-shaped golden Christmas cake, comes from which Italian city?", a: ["Verona", "Milan", "Florence", "Turin"], c: 0, d: 3 },
       { q: "Turrón, a favourite Christmas sweet in Spain, is a kind of what?", a: ["Nougat", "Fudge", "Toffee", "Marzipan"], c: 0, d: 2 },
-      { q: "Stir-up Sunday, when families traditionally make their Christmas pudding, falls just before which season?", a: ["Advent", "Lent", "Epiphany", "Easter"], c: 0, d: 3 }
+      { q: "Stir-up Sunday, when families traditionally make their Christmas pudding, falls just before which season?", a: ["Advent", "Lent", "Epiphany", "Easter"], c: 0, d: 3 },
+      { q: "Marzipan is mainly made from which nut?", a: ["Almonds", "Hazelnuts", "Walnuts", "Peanuts"], c: 0, d: 1 },
+      { q: "Lebkuchen, sold at German Christmas markets, is a kind of what?", a: ["Gingerbread", "Sausage", "Mulled wine", "Cheese"], c: 0, d: 2 },
+      { q: "Plum pudding and figgy pudding are old names for what?", a: ["Christmas pudding", "Trifle", "Bread and butter pudding", "Mince pies"], c: 0, d: 2, fact: "Despite the name, plum pudding usually has no plums. 'Plum' once meant raisins." }
     ]
   },
   {
@@ -160,7 +172,52 @@ window.ROUNDS = [
       { q: "Which monarch gave the first royal Christmas broadcast, by radio in 1932?", a: ["King George V", "Queen Victoria", "King George VI", "Queen Elizabeth II"], c: 0, d: 3 },
       { q: "Christmas Island, named on Christmas Day 1643, belongs to which country?", a: ["Australia", "New Zealand", "Fiji", "United Kingdom"], c: 0, d: 3 },
       { q: "Who composed the music for The Nutcracker ballet?", a: ["Tchaikovsky", "Mozart", "Beethoven", "Vivaldi"], c: 0, d: 2 },
-      { q: "'Joyeux Noël' means Merry Christmas in which language?", a: ["French", "Spanish", "Italian", "Portuguese"], c: 0, d: 1 }
+      { q: "'Joyeux Noël' means Merry Christmas in which language?", a: ["French", "Spanish", "Italian", "Portuguese"], c: 0, d: 1 },
+      { q: "The famous Christmas Eve Festival of Nine Lessons and Carols comes from King's College in which city?", a: ["Cambridge", "Oxford", "London", "Edinburgh"], c: 0, d: 2 },
+      { q: "The word Noël comes from a Latin word meaning what?", a: ["Birth", "Snow", "Gift", "Star"], c: 0, d: 3 },
+      { q: "Which flowering plant is often called the Christmas rose?", a: ["Hellebore", "Poinsettia", "Amaryllis", "Camellia"], c: 0, d: 3 }
+    ]
+  },
+  {
+    id: "truefalse",
+    title: "True or false",
+    blurb: "Two buttons. How hard can it be?",
+    questions: [
+      { type: "tf", q: "Rudolph was one of the reindeer in the 1823 poem A Visit from St. Nicholas.", a: ["True", "False"], c: 1, d: 2, fact: "Rudolph joined the team in 1939." },
+      { type: "tf", q: "In that 1823 poem, Donner and Blitzen were originally called Dunder and Blixem.", a: ["True", "False"], c: 0, d: 3 },
+      { type: "tf", q: "Christmas Day is a public holiday in mainland China.", a: ["True", "False"], c: 1, d: 2 },
+      { type: "tf", q: "White Christmas was written by Irving Berlin.", a: ["True", "False"], c: 0, d: 2 },
+      { type: "tf", q: "Holly berries are poisonous to people.", a: ["True", "False"], c: 0, d: 1 },
+      { type: "tf", q: "In Australia, Christmas falls in winter.", a: ["True", "False"], c: 1, d: 1, fact: "It's summer there, so beach barbecues are popular." },
+      { type: "tf", q: "In How the Grinch Stole Christmas, the Grinch's heart grows ten sizes.", a: ["True", "False"], c: 1, d: 1, fact: "It grew three sizes that day." },
+      { type: "tf", q: "Home Alone was filmed mostly in London.", a: ["True", "False"], c: 1, d: 1, fact: "It was filmed around Chicago." },
+      { type: "tf", q: "The first tinsel was made from real silver.", a: ["True", "False"], c: 0, d: 2 },
+      { type: "tf", q: "Reindeer and caribou are the same species.", a: ["True", "False"], c: 0, d: 2 },
+      { type: "tf", q: "Female reindeer keep their antlers through the winter, but most adult males lose theirs.", a: ["True", "False"], c: 0, d: 3, fact: "So Santa's antlered reindeer may well be girls!" },
+      { type: "tf", q: "In the song, Frosty the Snowman has a carrot nose.", a: ["True", "False"], c: 1, d: 2, fact: "He has a button nose and two eyes made out of coal." },
+      { type: "tf", q: "Christmas was once banned in England.", a: ["True", "False"], c: 0, d: 2, fact: "Parliament banned it in 1647. It came back in 1660." },
+      { type: "tf", q: "The Nutcracker ballet was first performed in Paris.", a: ["True", "False"], c: 1, d: 2, fact: "It premiered in St Petersburg in 1892." },
+      { type: "tf", q: "Some of the first artificial Christmas trees were made from dyed goose feathers.", a: ["True", "False"], c: 0, d: 3 },
+      { type: "tf", q: "Bing Crosby first sang White Christmas in the 1954 film White Christmas.", a: ["True", "False"], c: 1, d: 3, fact: "He first sang it in Holiday Inn (1942)." }
+    ]
+  },
+  {
+    id: "numbers",
+    title: "Closest wins",
+    blurb: "Type a number. Nearest guess scores the most.",
+    questions: [
+      { type: "num", q: "In what year was Home Alone released?", n: 1990, d: 1 },
+      { type: "num", q: "In what year was It's a Wonderful Life released?", n: 1946, d: 3 },
+      { type: "num", q: "How many reindeer pull Santa's sleigh, counting Rudolph?", n: 9, d: 1 },
+      { type: "num", q: "In what year did Mariah Carey release All I Want for Christmas Is You?", n: 1994, d: 2 },
+      { type: "num", q: "In what year was Jingle Bells first published?", n: 1857, d: 3 },
+      { type: "num", q: "In what year was Elf released?", n: 2003, d: 2 },
+      { type: "num", q: "In what year was The Nutcracker ballet first performed?", n: 1892, d: 3 },
+      { type: "num", q: "In what year did the Coca-Cola 'Holidays Are Coming' lorry advert first air?", n: 1995, d: 3 },
+      { type: "num", q: "Wham!'s Last Christmas came out in 1984. In what year did it finally reach number one in the UK?", n: 2021, d: 3 },
+      { type: "num", q: "How many ghosts visit Scrooge in A Christmas Carol, counting Marley?", n: 4, d: 2 },
+      { type: "num", q: "In what year was The Polar Express film released?", n: 2004, d: 2 },
+      { type: "num", q: "In The Twelve Days of Christmas, how many drummers are drumming?", n: 12, d: 1 }
     ]
   }
 ];

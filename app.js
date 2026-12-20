@@ -143,6 +143,8 @@ const FLAGS = {
   philippines: '<svg viewBox="0 0 6 3"><rect width="6" height="1.5" fill="#0038A8"/><rect y="1.5" width="6" height="1.5" fill="#CE1126"/><path d="M0 0L2.6 1.5L0 3z" fill="#fff"/><g fill="#FCD116"><circle cx=".85" cy="1.5" r=".28"/><g stroke="#FCD116" stroke-width=".07"><path d="M.85 1v-.25M.85 2v.25M.35 1.5h-.25M1.35 1.5h.25M.5 1.15l-.17-.17M1.2 1.85l.17.17M1.2 1.15l.17-.17M.5 1.85l-.17.17"/></g><circle cx=".28" cy=".33" r=".11"/><circle cx=".28" cy="2.67" r=".11"/><circle cx="2.25" cy="1.5" r=".11"/></g></svg>'
 };
 const SHAPES = ["★", "●", "▲", "◆"];
+const TEAMS = ["Elves", "Reindeer"];
+const REACTS = ["😂", "😱", "👏", "🎄", "🔥", "🙈"];
 const media = q => q.emoji ? `<div class="emoji" aria-label="Emoji clue">${esc(q.emoji)}</div>` : q.flag && FLAGS[q.flag] ? `<div class="flag" role="img" aria-label="A flag">${FLAGS[q.flag]}</div>` : "";
 
 let mode = null; // "host" | "player"
@@ -194,14 +196,18 @@ const Host = (() => {
   const players = () => Object.values(g.players).filter(p => !p.gone);
   const online = () => players().filter(p => conns.has(p.pid));
   const ranked = () => players().slice().sort((a, b) => b.score - a.score || a.name.localeCompare(b.name));
-  const item = i => { const d = g.deck[i]; const r = ROUNDS[d.ri]; const q = r.questions[d.qi]; return { d, r, q, answers: d.perm.map(k => q.a[k]), correct: d.perm.indexOf(q.c) }; };
-  const limitFor = q => g.cur && g.cur.quick ? 7000 : (g.secs + (q.d === 3 ? 5 : 0)) * 1000;
+  const item = i => { const d = g.deck[i]; const r = ROUNDS[d.ri]; const q = r.questions[d.qi]; const num = q.type === "num"; return { d, r, q, num, answers: num ? [] : d.perm.map(k => q.a[k]), correct: num ? -1 : d.perm.indexOf(q.c) }; };
+  const limitFor = q => g.cur && g.cur.quick ? 7000 : (g.secs + (q.d === 3 ? 5 : 0) + (q.type === "num" ? 10 : 0)) * 1000;
+  let liveTimer = 0;
+  const reactAt = {};
+  const teamScores = () => TEAMS.map((t, i) => { const m = players().filter(p => p.team === i); return { name: t, n: m.length, avg: m.length ? Math.round(m.reduce((a, p) => a + p.score, 0) / m.length) : 0 }; });
+  function assignTeams() { players().sort((a, b) => a.joined - b.joined).forEach((p, i) => p.team = i % 2); }
   const FB = window.Frostbite;
   const names = () => { const rk = ranked(); return { leader: rk[0]?.name || "", last: rk[rk.length - 1]?.name || "", random: rk.length ? FB.pick(rk).name : "" }; };
   function speak(text, delay = 0) { g.line = text; if (delay) setTimeout(() => FB.say(text), delay); else FB.say(text); }
 
   function newGame(code) {
-    return { code, phase: "lobby", players: {}, rounds: ROUNDS.map(r => r.id), secs: 20, perRound: 7, frosty: true, deck: [], idx: -1, qStart: 0, answers: {}, prevRanks: {}, mod: {}, cur: {}, event: null, lastEvent: "", sinceEvent: 0, line: "" };
+    return { code, phase: "lobby", players: {}, rounds: ROUNDS.map(r => r.id), secs: 20, perRound: 7, frosty: true, teams: false, deck: [], idx: -1, qStart: 0, answers: {}, prevRanks: {}, mod: {}, cur: {}, event: null, lastEvent: "", sinceEvent: 0, line: "" };
   }
   function makeDeck() {
     const deck = [], played = store.get("xq-played", {});
@@ -211,7 +217,7 @@ const Host = (() => {
       // questions never played come first, then the ones played longest ago
       const idx = shuffle(r.questions.map((_, qi) => qi)).sort((a, b) => (played[qkey(r.questions[a])] || 0) - (played[qkey(r.questions[b])] || 0));
       idx.slice(0, Math.min(g.perRound, idx.length)).sort((a, b) => r.questions[a].d - r.questions[b].d)
-        .forEach(qi => deck.push({ ri, qi, perm: shuffle([0, 1, 2, 3]) }));
+        .forEach(qi => { const q = r.questions[qi]; deck.push({ ri, qi, perm: q.type === "num" ? [] : q.type === "tf" ? [0, 1] : shuffle([0, 1, 2, 3]) }); });
     });
     return deck;
   }
@@ -260,6 +266,8 @@ const Host = (() => {
       if (!m || typeof m !== "object") return;
       if (m.t === "join") pid = onJoin(conn, m);
       else if (m.t === "ans" && pid) onAnswer(pid, m);
+      else if (m.t === "react" && pid) onReact(pid, m);
+      else if (pid && g.phase === "event" && g.event) onEventMsg(pid, m);
     });
     conn.on("close", () => { if (pid && conns.get(pid) === conn) { conns.delete(pid); render(); maybeAllAnswered(); } });
     conn.on("error", () => {});
@@ -273,6 +281,7 @@ const Host = (() => {
       const taken = new Set(players().map(x => x.name.toLowerCase()));
       let base = name, n = 2; while (taken.has(name.toLowerCase())) name = `${base} ${n++}`;
       p = g.players[pid] = { pid, name, score: 0, streak: 0, joined: Date.now() };
+      if (g.teams) { const c = [0, 1].map(t => players().filter(x => x.team === t && x !== p).length); p.team = c[0] <= c[1] ? 0 : 1; }
       Sound.play("pop");
     } else if (p.gone) { p.gone = false; }
     const old = conns.get(pid); if (old && old !== conn) try { old.close(); } catch {}
@@ -282,15 +291,35 @@ const Host = (() => {
   }
   function onAnswer(pid, m) {
     if (g.phase !== "question" || m.n !== g.idx || g.answers[pid]) return;
-    const choice = m.choice | 0; if (choice < 0 || choice > 3) return;
     const it = item(g.idx), lim = limitFor(it.q), ms = Date.now() - g.qStart;
     if (ms > lim + 800) return;
+    if (it.num) {
+      const value = Number(m.value); if (!Number.isFinite(value) || Math.abs(value) > 1e7) return;
+      g.answers[pid] = { value: Math.round(value), ms, pts: 0, ok: false, frozen: g.cur.frozen === pid };
+      send(conns.get(pid), { t: "locked", n: g.idx, value: Math.round(value) });
+      renderStatus(); save(); maybeAllAnswered(); return;
+    }
+    const choice = m.choice | 0; if (choice < 0 || choice >= it.answers.length) return;
     const ok = choice === it.correct;
     const frozen = g.cur.frozen === pid;
     const pts = ok && !frozen ? Math.round((500 + 500 * Math.max(0, 1 - ms / lim)) * (g.cur.double ? 2 : 1)) : 0;
     g.answers[pid] = { choice, ms, pts, ok, frozen };
     send(conns.get(pid), { t: "locked", n: g.idx, choice });
     renderStatus(); save(); maybeAllAnswered();
+  }
+  function onReact(pid, m) {
+    const i = m.e | 0, now = Date.now(); if (i < 0 || i >= REACTS.length || now - (reactAt[pid] || 0) < 600) return;
+    reactAt[pid] = now;
+    const el = document.createElement("div"); el.className = "react";
+    el.style.left = (8 + Math.random() * 84) + "%";
+    el.innerHTML = `<span class="re">${REACTS[i]}</span><span class="rn"></span>`; el.querySelector(".rn").textContent = g.players[pid]?.name || "";
+    document.body.append(el); setTimeout(() => el.remove(), 3200);
+  }
+  function onEventMsg(pid, m) {
+    const e = g.event;
+    if (e.type === "sabotage" && m.t === "vote" && !e.resolved) { const t = String(m.target || ""); if (g.players[t] && t !== pid) { e.votes[pid] = t; save(); live(); sendState(pid); } }
+    if (e.type === "taprace" && m.t === "taps" && !e.done) { const n = Math.max(0, Math.min(m.n | 0, 250)); if (n >= (e.taps[pid] || 0)) e.taps[pid] = n; }
+    if (e.type === "gamble" && m.t === "wager" && !e.resolved) { const pct = [0, 25, 50, 100].includes(m.pct) ? m.pct : 0; e.wagers[pid] = pct; save(); live(); sendState(pid); }
   }
   function maybeAllAnswered() {
     if (g.phase !== "question") return;
@@ -303,19 +332,25 @@ const Host = (() => {
   function broadcast() { for (const pid of conns.keys()) sendState(pid); }
   function stateFor(pid) {
     const p = g.players[pid], rk = ranked(), rank = rk.indexOf(p) + 1;
-    const s = { t: "state", phase: g.phase, code: g.code, name: p.name, score: p.score, rank, of: rk.length };
+    const s = { t: "state", phase: g.phase, code: g.code, name: p.name, score: p.score, rank, of: rk.length, team: g.teams && p.team != null ? TEAMS[p.team] : "" };
     if (g.idx >= 0 && g.idx < g.deck.length && g.phase !== "lobby") {
       const it = item(g.idx), rNum = g.rounds.indexOf(it.r.id) + 1;
       s.round = { title: it.r.title, blurb: it.r.blurb, num: rNum, of: g.rounds.length };
       if (g.phase === "question" || g.phase === "reveal") {
-        s.q = { n: g.idx, num: g.idx + 1, of: g.deck.length, text: it.q.q, emoji: it.q.emoji || "", flag: it.q.flag || "", answers: it.answers, limit: limitFor(it.q), remaining: Math.max(0, limitFor(it.q) - (Date.now() - g.qStart)) };
-        const a = g.answers[pid]; if (a) s.my = { choice: a.choice };
-        s.mod = { double: !!g.cur.double, quick: !!g.cur.quick, frozen: g.cur.frozen === pid };
+        s.q = { n: g.idx, num: g.idx + 1, of: g.deck.length, type: it.q.type || "", text: it.q.q, emoji: it.q.emoji || "", flag: it.q.flag || "", answers: it.answers, limit: limitFor(it.q), remaining: Math.max(0, limitFor(it.q) - (Date.now() - g.qStart)) };
+        const a = g.answers[pid]; if (a) s.my = { choice: a.choice, value: a.value };
+        s.mod = { double: !!g.cur.double, quick: !!g.cur.quick, frozen: g.cur.frozen === pid, wager: (g.cur.wager || {})[pid] || 0 };
       }
-      if (g.phase === "event" && g.event) { const e = g.event; s.event = { type: e.type, title: e.title, challenge: e.challenge || "", amt: e.amt || 0, you: e.from === pid ? "robbed" : e.to === pid ? "gifted" : e.target === pid ? "frozen" : "" }; }
-      if (g.phase === "reveal") { const a = g.answers[pid]; s.correct = it.correct; s.correctText = it.answers[it.correct]; s.my = a ? { choice: a.choice, ok: a.ok, pts: a.pts, frozen: a.frozen } : null; s.streak = p.streak; }
+      if (g.phase === "event" && g.event) {
+        const e = g.event;
+        s.event = { type: e.type, title: e.title, challenge: e.challenge || "", amt: e.amt || 0, resolved: !!e.resolved, you: e.from === pid ? "robbed" : e.to === pid ? "gifted" : e.target === pid ? "frozen" : "" };
+        if (e.type === "sabotage") { s.event.cands = ranked().filter(x => x.pid !== pid).map(x => ({ pid: x.pid, name: x.name })); s.event.myVote = e.votes[pid] || ""; s.event.targetName = e.target ? g.players[e.target]?.name || "" : ""; }
+        if (e.type === "taprace") { s.event.startsIn = e.start - Date.now(); s.event.dur = e.dur; s.event.done = !!e.done; s.event.prize = (e.prizes || {})[pid] || 0; }
+        if (e.type === "gamble") s.event.myWager = e.wagers[pid] ?? null;
+      }
+      if (g.phase === "reveal") { const a = g.answers[pid]; s.correct = it.correct; s.correctText = it.num ? String(it.q.n) : it.answers[it.correct]; s.my = a ? { choice: a.choice, value: a.value, ok: a.ok, pts: a.pts, frozen: a.frozen, place: a.place || 0 } : null; s.streak = p.streak; s.wagerRes = (g.wagerRes || {})[pid] || 0; }
     }
-    if (g.phase === "final") s.top = rk.slice(0, 3).map(x => ({ name: x.name, score: x.score }));
+    if (g.phase === "final") { s.top = rk.slice(0, 3).map(x => ({ name: x.name, score: x.score })); if (g.teams) { const ts = teamScores(); s.teamWin = ts[0].avg === ts[1].avg ? "draw" : ts[0].avg > ts[1].avg ? TEAMS[0] : TEAMS[1]; } }
     return s;
   }
 
@@ -332,21 +367,51 @@ const Host = (() => {
   function makeEvent() {
     const rk = ranked(), leader = rk[0], last = rk[rk.length - 1], v = names();
     const opts = [], add = (t, w) => { if (t !== g.lastEvent) for (let i = 0; i < w; i++) opts.push(t); };
-    add("double", 3); add("quick", 2); add("challenge", 3); add("taunt", 1);
+    add("double", 3); add("quick", 2); add("challenge", 2); add("taunt", 1);
+    if (online().length >= 2) add("taprace", 3);
+    if (online().length >= 3) add("sabotage", 3);
+    if (rk.some(p => p.score > 0)) add("gamble", 3);
     if (rk.length >= 2 && leader.score > 0 && leader !== last) { add("steal", 2); add("freeze", 2); }
-    const type = FB.pick(opts), ev = { type, title: FB.TITLES[type] };
+    const type = (window.__xqForce && opts.includes(window.__xqForce)) ? window.__xqForce : FB.pick(opts), ev = { type, title: FB.TITLES[type] }; window.__xqForce = null;
     g.lastEvent = type; g.sinceEvent = 0;
     if (type === "double") g.mod.double = true;
     if (type === "quick") g.mod.quick = true;
     if (type === "freeze") { g.mod.frozen = leader.pid; ev.target = leader.pid; }
     if (type === "steal") { const amt = Math.min(leader.score, 200 + 50 * Math.floor(Math.random() * 4)); leader.score -= amt; last.score += amt; ev.from = leader.pid; ev.to = last.pid; ev.amt = v.amt = amt; }
     if (type === "challenge") { ev.challenge = v.challenge = FB.pick(FB.CHALLENGES); ev.winners = []; }
+    if (type === "sabotage") ev.votes = {};
+    if (type === "taprace") { ev.taps = {}; ev.dur = 10000; }
+    if (type === "gamble") ev.wagers = {};
     ev.text = FB.fill(FB.pick(FB.L[type]), v);
     g.event = ev;
   }
+  function resolveEvent() {
+    const e = g.event; e.resolved = true;
+    if (e.type === "sabotage") {
+      const tally = {}; Object.values(e.votes).forEach(t => { if (g.players[t]) tally[t] = (tally[t] || 0) + 1; });
+      const max = Math.max(0, ...Object.values(tally)), top = Object.keys(tally).filter(k => tally[k] === max);
+      if (top.length) { e.target = FB.pick(top); g.mod.frozen = e.target; e.text = FB.fill(FB.pick(FB.L.sabotaged), { name: g.players[e.target].name, n: max }); }
+      else e.text = "Nobody voted? Cowards, the lot of you. Fine, nobody gets frozen.";
+    }
+    if (e.type === "gamble") {
+      g.mod.wager = {};
+      for (const [pid, pct] of Object.entries(e.wagers)) { const p = g.players[pid]; if (p && pct) g.mod.wager[pid] = Math.round(p.score * pct / 100); }
+      const n = Object.keys(g.mod.wager).length;
+      e.text = n ? FB.fill(FB.pick(FB.L.gambled), { n }) : "Nobody dared to gamble? Pathetic. On with the quiz.";
+    }
+    Sound.play("reveal"); commit(); FB.say(e.text);
+  }
+  function finishTapRace() {
+    const e = g.event; if (!e || e.type !== "taprace" || e.done) return;
+    e.done = true; e.prizes = {};
+    const order = Object.entries(e.taps).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]);
+    [300, 200, 100].forEach((amt, i) => { const r = order[i]; if (r && g.players[r[0]]) { g.players[r[0]].score += amt; e.prizes[r[0]] = amt; } });
+    e.text = order.length ? FB.fill(FB.pick(FB.L.tapwin), { name: g.players[order[0][0]]?.name || "", n: order[0][1] }) : "Not a single snowball thrown. I'm almost proud.";
+    Sound.play("right"); commit(); FB.say(e.text);
+  }
   function askQuestion() {
     if (g.phase === "event" && g.event && g.event.winners) for (const pid of g.event.winners) if (g.players[pid]) g.players[pid].score += 250;
-    FB.hush(); g.event = null; g.line = "";
+    clearInterval(liveTimer); FB.hush(); g.event = null; g.line = ""; g.wagerRes = {};
     g.cur = g.mod || {}; g.mod = {}; g.sinceEvent++;
     markPlayed(item(g.idx).q);
     g.phase = "question"; g.answers = {}; g.qStart = Date.now(); lastTick = -1;
@@ -357,10 +422,24 @@ const Host = (() => {
     if (g.phase !== "question") return;
     clearTimeout(qTimer);
     g.prevRanks = Object.fromEntries(ranked().map((p, i) => [p.pid, i + 1]));
+    const it = item(g.idx);
+    if (it.num) {
+      const target = it.q.n, list = Object.entries(g.answers).map(([pid, a]) => ({ pid, a, diff: Math.abs(a.value - target) }));
+      const diffs = [...new Set(list.map(x => x.diff))].sort((a, b) => a - b);
+      for (const x of list) {
+        const place = diffs.indexOf(x.diff) + 1, base = [1000, 600, 300][place - 1] || 0;
+        x.a.place = place; x.a.ok = place === 1;
+        x.a.pts = x.a.frozen ? 0 : Math.round((base + (x.diff === 0 ? 200 : 0)) * (g.cur.double ? 2 : 1));
+      }
+    }
+    for (const p of players()) { const a = g.answers[p.pid]; if (it.num && a && a.pts && !a.ok) p.score += a.pts; }
+    g.wagerRes = {};
+    for (const [pid, amt] of Object.entries(g.cur.wager || {})) { const p = g.players[pid]; if (!p) continue; const a = g.answers[pid]; const d = a && a.ok ? amt : -Math.min(amt, p.score); p.score += d; g.wagerRes[pid] = d; }
     for (const p of players()) { const a = g.answers[p.pid]; if (a && a.ok) { p.score += a.pts; p.streak = (p.streak || 0) + 1; } else p.streak = 0; }
     g.phase = "reveal"; Sound.play("reveal"); commit();
   }
   function next() {
+    if (g.phase === "event" && g.event && !g.event.resolved && ["sabotage", "gamble"].includes(g.event.type)) return resolveEvent();
     if (g.phase === "intro" || g.phase === "event") return askQuestion();
     if (g.phase === "question") return reveal();
     if (g.phase === "reveal") {
@@ -379,13 +458,15 @@ const Host = (() => {
         return;
       }
       if (g.frosty && players().length && (g.sinceEvent >= 5 || (g.sinceEvent >= 3 && Math.random() < .45))) {
-        makeEvent(); g.phase = "event"; Sound.play("crackle"); const ms = FB.staticBurst(); commit(); speak(g.event.text, ms); return;
+        makeEvent(); g.phase = "event"; Sound.play("crackle"); const ms = FB.staticBurst();
+        if (g.event.type === "taprace") g.event.start = Date.now() + ms + 6500;
+        commit(); speak(g.event.text, ms); return;
       }
       return askQuestion();
     }
   }
   function commit() { save(); render(); broadcast(); }
-  function backToLobby() { g.phase = "lobby"; g.idx = -1; g.deck = []; for (const p of Object.values(g.players)) { p.score = 0; p.streak = 0; } commit(); }
+  function backToLobby() { clearInterval(liveTimer); g.phase = "lobby"; g.idx = -1; g.deck = []; for (const p of Object.values(g.players)) { p.score = 0; p.streak = 0; } commit(); }
 
   /* ----- rendering ----- */
   function topbar(extra = "") {
@@ -393,6 +474,7 @@ const Host = (() => {
   }
   function render() {
     cancelAnimationFrame(timerRAF);
+    if (g && g.phase !== "event") clearInterval(liveTimer);
     if (!g) return;
     const f = { lobby: rLobby, intro: rIntro, question: rQuestion, reveal: rReveal, final: rFinal, event: rEvent }[g.phase];
     f();
@@ -414,7 +496,7 @@ const Host = (() => {
         </div>
         <div class="players">
           <h2>${ps.length ? `${ps.length} player${ps.length > 1 ? "s" : ""} ready` : "Waiting for players to join…"}</h2>
-          <div class="chips">${ps.map(p => `<span class="chip ${conns.has(p.pid) ? "" : "off"} ${seenChips.has(p.pid) ? "" : "new"}">${esc(p.name)}<button type="button" data-kick="${esc(p.pid)}" aria-label="Remove ${esc(p.name)}">×</button></span>`).join("")}</div>
+          ${g.teams ? `<div class="muted-text">Tap a name to swap their team.</div>` : ""}<div class="chips">${ps.map(p => `<span class="chip ${conns.has(p.pid) ? "" : "off"} ${seenChips.has(p.pid) ? "" : "new"} ${g.teams ? "t" + p.team : ""}" ${g.teams ? `data-team="${esc(p.pid)}"` : ""}>${g.teams ? `<small>${TEAMS[p.team]}</small> ` : ""}${esc(p.name)}<button type="button" data-kick="${esc(p.pid)}" aria-label="Remove ${esc(p.name)}">×</button></span>`).join("")}</div>
           <div class="settings">
             <h3>Rounds (${total} questions)</h3>
             <div class="opts">${ROUNDS.map(r => `<label class="opt"><input type="checkbox" data-round="${r.id}" ${g.rounds.includes(r.id) ? "checked" : ""}>${esc(r.title)}</label>`).join("")}</div>
@@ -422,7 +504,7 @@ const Host = (() => {
             <div class="opts">${[15, 20, 30].map(s => `<label class="opt"><input type="radio" name="secs" value="${s}" ${g.secs === s ? "checked" : ""}>${s} seconds</label>`).join("")}</div>
             <h3 style="margin-top:10px">Questions per round</h3>
             <div class="opts">${[[3, "3"], [5, "5"], [7, "7"], [10, "10"], [99, "All"]].map(([n, t]) => `<label class="opt"><input type="radio" name="per" value="${n}" ${g.perRound === n ? "checked" : ""}>${t}</label>`).join("")}</div>
-            <div class="opts" style="margin-top:10px"><label class="opt"><input type="checkbox" id="frosty" ${g.frosty ? "checked" : ""}>Frostbite interrupts the game</label></div>
+            <div class="opts" style="margin-top:10px"><label class="opt"><input type="checkbox" id="frosty" ${g.frosty ? "checked" : ""}>Frostbite interrupts the game</label><label class="opt"><input type="checkbox" id="teams" ${g.teams ? "checked" : ""}>Teams: Elves vs Reindeer</label></div>
             <p class="muted-text" style="margin:10px 0 0">${fresh} questions you haven't played yet. Each game picks new ones first. <button type="button" class="btn ghost small" id="resetq" style="margin-left:6px">Forget played questions</button></p>
           </div>
           <div class="controls"><button class="btn gold" id="go" ${ps.length && g.rounds.length ? "" : "disabled"}>Start the quiz</button></div>
@@ -434,6 +516,8 @@ const Host = (() => {
     app.querySelectorAll("[name=secs]").forEach(b => b.onchange = () => { g.secs = +b.value; save(); });
     app.querySelectorAll("[name=per]").forEach(b => b.onchange = () => { g.perRound = +b.value; save(); render(); });
     $("#frosty").onchange = e => { g.frosty = e.target.checked; save(); };
+    $("#teams").onchange = e => { g.teams = e.target.checked; if (g.teams) assignTeams(); save(); render(); broadcast(); };
+    app.querySelectorAll("[data-team]").forEach(c => c.onclick = ev => { if (ev.target.closest("button")) return; const p = g.players[c.dataset.team]; if (p) { p.team = 1 - (p.team | 0); save(); render(); sendState(p.pid); } });
     $("#resetq").onclick = () => { store.del("xq-played"); render(); };
     $("#go").onclick = begin;
   }
@@ -443,6 +527,11 @@ const Host = (() => {
     $("#go").onclick = next; $("#go").focus();
   }
   function answersHtml(it, counts) {
+    if (it.num) {
+      if (!counts) return `<div class="numbox">Type your best guess on your phone. Closest wins!</div>`;
+      const list = Object.entries(g.answers).map(([pid, a]) => ({ name: g.players[pid]?.name || "?", a })).sort((x, y) => x.a.place - y.a.place || x.a.ms - y.a.ms);
+      return `<div class="numbox right">The answer is <b>${esc(it.q.n)}</b></div><div class="guesses">${list.slice(0, 10).map(x => `<span class="${x.a.place === 1 ? "win" : ""}">${esc(x.name)}: <b>${esc(x.a.value)}</b>${x.a.pts ? ` <i>+${x.a.pts}</i>` : ""}</span>`).join("")}</div>`;
+    }
     const tot = counts ? Math.max(1, counts.reduce((a, b) => a + b, 0)) : 1;
     return `<div class="answers">${it.answers.map((a, i) => `<div class="ans a${i} ${counts && i === it.correct ? "right" : ""}"><span class="sh">${SHAPES[i]}</span><span>${esc(a)}</span>${counts ? `<span class="cnt">${counts[i]}</span><span class="bar" style="width:${counts[i] / tot * 100}%"></span>` : ""}</div>`).join("")}</div>`;
   }
@@ -468,7 +557,7 @@ const Host = (() => {
     };
     loop();
   }
-  function modBadges() { const c = g.cur || {}; return (c.double ? `<span class="pill hot">Double points</span>` : "") + (c.quick ? `<span class="pill hot">Quick-fire</span>` : "") + (c.frozen && g.players[c.frozen] ? `<span class="pill ice">${esc(g.players[c.frozen].name)} is frozen</span>` : ""); }
+  function modBadges() { const c = g.cur || {}; return (c.double ? `<span class="pill hot">Double points</span>` : "") + (c.quick ? `<span class="pill hot">Quick-fire</span>` : "") + (c.frozen && g.players[c.frozen] ? `<span class="pill ice">${esc(g.players[c.frozen].name)} is frozen</span>` : "") + (c.wager && Object.keys(c.wager).length ? `<span class="pill hot">${Object.keys(c.wager).length} gambling</span>` : ""); }
   function rEvent() {
     const e = g.event; if (!e) return;
     const ps = ranked();
@@ -478,17 +567,41 @@ const Host = (() => {
         <div class="bubble big"><div class="etitle">${esc(e.title)}</div><p>${esc(e.text)}</p>
           ${e.type === "challenge" ? `<div class="challenge">${esc(e.challenge)}</div><div class="muted-text">Tap the winner (or winners) to give them 250 points:</div><div class="chips">${ps.map(p => `<button type="button" class="chip pick ${e.winners.includes(p.pid) ? "on" : ""}" data-win="${esc(p.pid)}">${esc(p.name)}</button>`).join("")}</div>` : ""}
           ${e.type === "steal" ? `<div class="challenge">−${e.amt} ${esc(g.players[e.from]?.name)} &nbsp;→&nbsp; +${e.amt} ${esc(g.players[e.to]?.name)}</div>` : ""}
+          ${["sabotage", "taprace", "gamble"].includes(e.type) ? `<div id="live" class="live"></div>` : ""}
         </div>
       </div>
-      <div class="controls"><button class="btn ghost small" id="again">Hear him again</button><button class="btn gold" id="go">Carry on</button></div></div>`;
+      <div class="controls"><button class="btn ghost small" id="again">Hear him again</button><button class="btn gold" id="go">${(e.type === "sabotage" || e.type === "gamble") && !e.resolved ? (e.type === "sabotage" ? "Count the votes" : "Lock in the bets") : "Carry on"}</button></div></div>`;
     app.querySelectorAll("[data-win]").forEach(b => b.onclick = () => { const id = b.dataset.win, w = e.winners; const i = w.indexOf(id); if (i >= 0) w.splice(i, 1); else w.push(id); b.classList.toggle("on", i < 0); save(); });
     $("#again").onclick = () => FB.say(e.text);
     $("#go").onclick = next;
+    clearInterval(liveTimer);
+    if ($("#live")) { live(); liveTimer = setInterval(live, 250); }
+  }
+  function live() {
+    const el = $("#live"), e = g.event; if (!el || !e) return;
+    const on = online();
+    if (e.type === "sabotage") {
+      const tally = {}; Object.values(e.votes).forEach(t => tally[t] = (tally[t] || 0) + 1);
+      el.innerHTML = e.resolved ? (e.target ? `<div class="challenge">${esc(g.players[e.target]?.name)} is frozen for the next question!</div>` : "")
+        : `<div class="muted-text">Vote on your phones! ${Object.keys(e.votes).length} of ${on.length} voted.</div><div class="bars">${ranked().filter(p => tally[p.pid]).map(p => `<div class="lb"><span>${esc(p.name)}</span><i style="width:${tally[p.pid] / Math.max(1, on.length) * 100}%"></i><b>${tally[p.pid]}</b></div>`).join("")}</div>`;
+      if (!e.resolved && on.length && Object.keys(e.votes).length >= on.length) resolveEvent();
+    } else if (e.type === "taprace") {
+      const now = Date.now(), toGo = e.start - now, left = e.start + e.dur - now;
+      if (!e.done && left <= -600) { finishTapRace(); return; }
+      const max = Math.max(10, ...Object.values(e.taps));
+      const head = e.done ? `<div class="challenge">Results are in!</div>` : toGo > 0 ? `<div class="countdown">${toGo > 3000 ? "Get your phones ready!" : Math.ceil(toGo / 1000)}</div>` : `<div class="countdown go">TAP! ${Math.ceil(left / 1000)}</div>`;
+      el.innerHTML = head + `<div class="bars">${on.slice().sort((a, b) => (e.taps[b.pid] || 0) - (e.taps[a.pid] || 0)).slice(0, 8).map(p => `<div class="lb"><span>${esc(p.name)}</span><i style="width:${(e.taps[p.pid] || 0) / max * 100}%"></i><b>${e.taps[p.pid] || 0}${e.prizes && e.prizes[p.pid] ? ` (+${e.prizes[p.pid]})` : ""}</b></div>`).join("")}</div>`;
+    } else if (e.type === "gamble") {
+      const w = Object.entries(e.wagers);
+      el.innerHTML = `<div class="muted-text">${e.resolved ? "Bets are locked in:" : `Choose your bet on your phone! ${w.length} of ${on.filter(p => p.score > 0).length} have chosen.`}</div><div class="who">${w.map(([pid, pct]) => `<span>${esc(g.players[pid]?.name)}<b>${pct ? (pct === 100 ? "all in!" : pct + "%") : "no bet"}</b></span>`).join("")}</div>`;
+      const can = on.filter(p => p.score > 0).length;
+      if (!e.resolved && can && w.length >= can) resolveEvent();
+    }
   }
   function renderStatus() { const el = $("#ansd"); if (el) el.textContent = `${Object.keys(g.answers).length} of ${online().length} answered`; }
   function rReveal() {
     const it = item(g.idx), counts = [0, 0, 0, 0];
-    Object.values(g.answers).forEach(a => counts[a.choice]++);
+    Object.values(g.answers).forEach(a => { if (a.choice != null) counts[a.choice]++; });
     const right = players().filter(p => g.answers[p.pid]?.ok).sort((a, b) => g.answers[a.pid].ms - g.answers[b.pid].ms);
     const last = g.idx + 1 >= g.deck.length;
     app.innerHTML = `<div class="stage">${topbar(`<span class="pill">Question ${g.idx + 1} of ${g.deck.length}</span>`)}
@@ -497,11 +610,12 @@ const Host = (() => {
       <div class="revealgrid">
         <div class="panel">
           ${it.q.fact ? `<div class="fact">${esc(it.q.fact)}</div>` : ""}
-          <h3>${right.length ? `Got it right (${right.length})` : "Nobody got that one!"}</h3>
+          <h3>${it.num ? (right.length ? "Closest guess" : "No guesses!") : right.length ? `Got it right (${right.length})` : "Nobody got that one!"}</h3>
           <div class="who">${right.map(p => `<span>${esc(p.name)}<b>${g.answers[p.pid].frozen ? "frozen!" : "+" + g.answers[p.pid].pts}</b></span>`).join("")}</div>
+          ${Object.keys(g.wagerRes || {}).length ? `<h3>Frostbite's gamble</h3><div class="who">${Object.entries(g.wagerRes).map(([pid, d]) => `<span class="${d < 0 ? "lost" : ""}">${esc(g.players[pid]?.name)}<b>${d >= 0 ? "+" : ""}${d}</b></span>`).join("")}</div>` : ""}
           ${g.frosty ? `<div class="quip">${FB.svg("mini")}<div class="bubble">${esc(quip(right))}</div></div>` : ""}
         </div>
-        <div class="panel"><h3>Leaderboard</h3>${boardHtml(8)}</div>
+        <div class="panel"><h3>Leaderboard</h3>${g.teams ? teamHtml() : ""}${boardHtml(8)}</div>
       </div>
       <div class="controls"><button class="btn gold" id="go">${last ? "Reveal the winner" : "Next question"}</button></div></div>`;
     $("#go").onclick = next; $("#go").focus();
@@ -514,15 +628,20 @@ const Host = (() => {
     }
     return g.quip;
   }
+  function teamHtml() {
+    const ts = teamScores(), max = Math.max(1, ...ts.map(t => t.avg));
+    return `<div class="teams">${ts.map((t, i) => `<div class="team t${i}"><span>Team ${t.name}</span><span class="tbar2"><i style="width:${t.avg / max * 100}%"></i></span><b>${t.avg}</b></div>`).join("")}<div class="muted-text">Team score is the average of its players.</div></div>`;
+  }
   function boardHtml(max) {
     const rk = ranked();
-    return `<ol class="board">${rk.slice(0, max).map((p, i) => { const prev = g.prevRanks[p.pid], mv = prev ? prev - (i + 1) : 0; return `<li style="animation-delay:${i * 60}ms"><span class="pos">${i + 1}</span><span class="nm">${esc(p.name)}${p.streak >= 3 ? " 🔥" : ""}</span><span class="mv ${mv < 0 ? "down" : ""}">${mv > 0 ? "▲" + mv : mv < 0 ? "▼" + -mv : ""}</span><span class="sc">${p.score}</span></li>`; }).join("")}</ol>${rk.length > max ? `<div class="muted-text">and ${rk.length - max} more</div>` : ""}`;
+    return `<ol class="board">${rk.slice(0, max).map((p, i) => { const prev = g.prevRanks[p.pid], mv = prev ? prev - (i + 1) : 0; return `<li style="animation-delay:${i * 60}ms"><span class="pos">${i + 1}</span><span class="nm">${esc(p.name)}${p.streak >= 3 ? " 🔥" : ""}${g.teams ? ` <small class="tt t${p.team}">${TEAMS[p.team]}</small>` : ""}</span><span class="mv ${mv < 0 ? "down" : ""}">${mv > 0 ? "▲" + mv : mv < 0 ? "▼" + -mv : ""}</span><span class="sc">${p.score}</span></li>`; }).join("")}</ol>${rk.length > max ? `<div class="muted-text">and ${rk.length - max} more</div>` : ""}`;
   }
   function rFinal() {
     const rk = ranked(), [a, b, c] = rk;
     const pod = (p, k) => p ? `<div class="pod p${k}"><div class="nm">${esc(p.name)}</div><div class="sc">${p.score} pts</div><div class="blk">${k}</div></div>` : `<div class="pod p${k}"></div>`;
     app.innerHTML = `<div class="stage">${topbar()}
       <p class="winner">${a ? `${esc(a.name)} wins!` : "Merry Christmas!"}</p>
+      ${g.teams ? (() => { const ts = teamScores(); return `<p class="teamwin">${ts[0].avg === ts[1].avg ? "The teams are tied!" : `Team ${ts[0].avg > ts[1].avg ? TEAMS[0] : TEAMS[1]} wins the team prize!`} <span>${TEAMS[0]} ${ts[0].avg} · ${TEAMS[1]} ${ts[1].avg}</span></p>`; })() : ""}
       <div class="podium">${pod(b, 2)}${pod(a, 1)}${pod(c, 3)}</div>
       ${rk.length > 3 ? `<div class="panel" style="max-height:22vh;flex:1"><h3>Everyone else</h3><ol class="board" start="4">${rk.slice(3).map((p, i) => `<li><span class="pos">${i + 4}</span><span class="nm">${esc(p.name)}</span><span></span><span class="sc">${p.score}</span></li>`).join("")}</ol></div>` : ""}
       ${g.line ? `<div class="fbline small">${FB.svg("live mini")}<div class="bubble">${esc(g.line)}</div></div>` : ""}
@@ -591,63 +710,128 @@ const Player = (() => {
   function onData(m) {
     if (!m || typeof m !== "object") return;
     if (m.t === "state") { joined = true; const prev = s; s = m; name = m.name; if (m.q && m.phase === "question") deadline = performance.now() + m.remaining; render(prev); }
-    else if (m.t === "locked" && s && s.q && m.n === s.q.n) { s.my = { choice: m.choice }; render(s); }
+    else if (m.t === "locked" && s && s.q && m.n === s.q.n) { s.my = { choice: m.choice, value: m.value }; render(s); }
     else if (m.t === "kicked") { stop(); home("The host removed you from the game."); }
     else if (m.t === "msg") { stop(); home(m.text); }
   }
 
-  function bar() { return `<div class="ptop"><span class="me">${esc(s ? s.name : name)}</span>${s ? `<span class="pts">${s.score} pts</span>` : ""}</div>`; }
+  function bar() { return `<div class="ptop"><span class="me">${esc(s ? s.name : name)}${s && s.team ? ` · ${esc(s.team)}` : ""}</span>${s ? `<span class="pts">${s.score} pts</span>` : ""}</div>`; }
   function waiting(text, cls = "") { app.innerHTML = `${bar()}<section class="screen"><h1 class="big ${cls}">${esc(text)}</h1></section>`; }
+  function reacts() { return `<div class="reacts" aria-label="Send a reaction to the big screen">${REACTS.map((r, i) => `<button type="button" data-r="${i}" aria-label="React ${r}">${r}</button>`).join("")}</div>`; }
+  let lastReact = 0;
+  function bindReacts() { app.querySelectorAll("[data-r]").forEach(b => b.addEventListener("click", () => { const now = Date.now(); if (now - lastReact < 650) return; lastReact = now; b.classList.remove("sent"); void b.offsetWidth; b.classList.add("sent"); try { conn.send({ t: "react", e: +b.dataset.r }); } catch {} })); }
 
+  let taps = 0, tapSendT = 0, tapRaf = 0, tapKey = "";
   function render(prev) {
     cancelAnimationFrame(rafId);
-    const key = [s.phase, s.q?.n, s.my?.choice, s.score].join("|");
+    const key = [s.phase, s.q?.n, s.my?.choice, s.my?.value, s.score, s.team, JSON.stringify(s.event || null)].join("|");
     if (key === lastKey && s.phase !== "lobby") return;
     const phaseChanged = !prev || prev.phase !== s.phase || prev.q?.n !== s.q?.n;
     lastKey = key;
+    // the tap race keeps its own screen so taps aren't lost when updates arrive
+    if (s.phase === "event" && s.event && s.event.type === "taprace" && !s.event.done) { tapRace(phaseChanged); return; }
+    cancelAnimationFrame(tapRaf); tapKey = "";
     if (s.phase === "lobby") {
-      app.innerHTML = `${bar()}<section class="screen"><div class="huge-emoji" aria-hidden="true">🎄</div><h1 class="big">You're in, ${esc(s.name)}!</h1><p class="lead">Look at the big screen. The quiz will start soon.</p><p class="muted-text">${s.of} player${s.of === 1 ? "" : "s"} in the game</p></section>`;
+      app.innerHTML = `${bar()}<section class="screen"><div class="huge-emoji" aria-hidden="true">🎄</div><h1 class="big">You're in, ${esc(s.name)}!</h1>${s.team ? `<p class="lead">You're on <b>Team ${esc(s.team)}</b></p>` : ""}<p class="lead">Look at the big screen. The quiz will start soon.</p><p class="muted-text">${s.of} player${s.of === 1 ? "" : "s"} in the game. Tap an emoji to react on the big screen.</p>${reacts()}</section>`;
       if (phaseChanged) Sound.play("pop");
+      bindReacts();
     } else if (s.phase === "intro") {
-      app.innerHTML = `${bar()}<section class="screen"><p class="lead"><b>Round ${s.round.num} of ${s.round.of}</b></p><h1 class="big">${esc(s.round.title)}</h1><p class="lead">${esc(s.round.blurb)}</p><p class="muted-text">Get ready…</p></section>`;
+      app.innerHTML = `${bar()}<section class="screen"><p class="lead"><b>Round ${s.round.num} of ${s.round.of}</b></p><h1 class="big">${esc(s.round.title)}</h1><p class="lead">${esc(s.round.blurb)}</p><p class="muted-text">Get ready…</p>${reacts()}</section>`;
+      bindReacts();
     } else if (s.phase === "event") {
       const e = s.event || {};
-      const msg = e.you === "robbed" ? `Frostbite stole ${e.amt} of your points!` : e.you === "gifted" ? `Frostbite gave you ${e.amt} points!` : e.you === "frozen" ? "You're frozen! The next question scores nothing for you." :
-        e.type === "double" ? "The next question is worth double points!" : e.type === "quick" ? "The next question: only 7 seconds!" : e.type === "steal" ? `${e.amt} points just changed hands…` : e.type === "freeze" ? "Someone's been frozen…" : "Look at the big screen!";
-      app.innerHTML = `${bar()}<section class="screen"><div class="pfb">${FB.svg("")}</div><p class="lead"><b>Frostbite has interrupted the game!</b></p><h1 class="big">${esc(e.title || "")}</h1><p class="lead">${esc(msg)}</p>${e.challenge ? `<div class="card" style="text-align:center;font-weight:800;font-size:20px">${esc(e.challenge)}</div>` : ""}</section>`;
+      let body = "";
+      if (e.type === "sabotage") {
+        body = e.resolved ? `<p class="lead">${e.targetName ? (e.you === "frozen" ? "The room froze <b>you</b>! No points on the next question." : `<b>${esc(e.targetName)}</b> has been frozen!`) : "Nobody was frozen."}</p>`
+          : `<p class="lead">Vote for someone to freeze. They'll score nothing on the next question!</p><div class="votes">${(e.cands || []).map(c => `<button type="button" class="vote ${e.myVote === c.pid ? "on" : ""}" data-v="${esc(c.pid)}">${esc(c.name)}</button>`).join("")}</div>${e.myVote ? `<p class="muted-text">Vote cast. You can change it until the host counts.</p>` : ""}`;
+      } else if (e.type === "taprace") {
+        body = `<p class="lead">${e.prize ? `You won <b>${e.prize}</b> points! You tapped ${taps} times.` : `You tapped ${taps} times.`}</p>`;
+      } else if (e.type === "gamble") {
+        const opts = [[0, "No bet"], [25, "25%"], [50, "50%"], [100, "All in!"]];
+        body = !s.score ? `<p class="lead">You've got no points to bet yet, so sit back and watch the others sweat!</p>` : e.resolved ? `<p class="lead">${e.myWager ? `You bet ${e.myWager === 100 ? "everything" : e.myWager + "%"}. Get the next one right to win it, or lose it!` : "You didn't bet this time."}</p>`
+          : `<p class="lead">Bet some of your ${s.score} points on the next question. Right answer: win the bet. Wrong: lose it.</p><div class="votes">${opts.map(([p, t]) => `<button type="button" class="vote ${e.myWager === p ? "on" : ""}" data-w="${p}">${t}<small>${p ? Math.round(s.score * p / 100) + " pts" : "play it safe"}</small></button>`).join("")}</div>`;
+      } else {
+        const msg = e.you === "robbed" ? `Frostbite stole ${e.amt} of your points!` : e.you === "gifted" ? `Frostbite gave you ${e.amt} points!` : e.you === "frozen" ? "You're frozen! The next question scores nothing for you." :
+          e.type === "double" ? "The next question is worth double points!" : e.type === "quick" ? "The next question: only 7 seconds!" : e.type === "steal" ? `${e.amt} points just changed hands…` : e.type === "freeze" ? "Someone's been frozen…" : "Look at the big screen!";
+        body = `<p class="lead">${esc(msg)}</p>${e.challenge ? `<div class="card" style="text-align:center;font-weight:800;font-size:20px">${esc(e.challenge)}</div>` : ""}`;
+      }
+      app.innerHTML = `${bar()}<section class="screen"><div class="pfb small">${FB.svg("")}</div><p class="lead"><b>Frostbite has interrupted the game!</b></p><h1 class="big">${esc(e.title || "")}</h1>${body}${["sabotage", "gamble"].includes(e.type) && !e.resolved ? "" : reacts()}</section>`;
+      app.querySelectorAll("[data-v]").forEach(b => b.addEventListener("click", () => { Sound.play("tap"); app.querySelectorAll("[data-v]").forEach(x => x.classList.toggle("on", x === b)); try { conn.send({ t: "vote", target: b.dataset.v }); } catch {} }));
+      app.querySelectorAll("[data-w]").forEach(b => b.addEventListener("click", () => { Sound.play("tap"); app.querySelectorAll("[data-w]").forEach(x => x.classList.toggle("on", x === b)); try { conn.send({ t: "wager", pct: +b.dataset.w }); } catch {} }));
+      bindReacts();
       if (phaseChanged) { Sound.play(e.you === "robbed" || e.you === "frozen" ? "wrong" : "pop"); if (navigator.vibrate) try { navigator.vibrate([80, 40, 80]); } catch {} }
     } else if (s.phase === "question") {
-      const q = s.q, picked = s.my ? s.my.choice : -1, md = s.mod || {};
+      const q = s.q, md = s.mod || {}, num = q.type === "num";
+      const picked = s.my ? (num ? (s.my.value ?? null) : s.my.choice) : null, done = picked !== null && picked !== undefined && picked !== -1;
       app.innerHTML = `${bar()}<section class="screen"><div class="pq">
         <div class="meta"><span>${esc(s.round.title)}</span><span>Question ${q.num} of ${q.of}</span></div>
-        ${md.double || md.quick || md.frozen ? `<div class="row">${md.double ? `<span class="tag hot">Double points</span>` : ""}${md.quick ? `<span class="tag hot">Quick-fire</span>` : ""}${md.frozen ? `<span class="tag ice">You're frozen: no points this time</span>` : ""}</div>` : ""}
+        ${md.double || md.quick || md.frozen || md.wager ? `<div class="row">${md.double ? `<span class="tag hot">Double points</span>` : ""}${md.quick ? `<span class="tag hot">Quick-fire</span>` : ""}${md.frozen ? `<span class="tag ice">You're frozen: no points this time</span>` : ""}${md.wager ? `<span class="tag hot">${md.wager} pts at stake</span>` : ""}</div>` : ""}
         <div class="tbar"><i id="tb"></i></div>
         <h1 class="text">${esc(q.text)}</h1>
         ${media(q)}
-        <div class="pans">${q.answers.map((a, i) => `<button type="button" class="ans a${i} ${picked === i ? "picked" : ""}" data-i="${i}" ${picked >= 0 ? "disabled" : ""}><span class="sh">${SHAPES[i]}</span><span>${esc(a)}</span></button>`).join("")}</div>
-        <p class="lead" id="pmsg" aria-live="polite">${picked >= 0 ? "Locked in! Fingers crossed…" : ""}</p>
+        ${num ? `<form class="numform" id="numform"><input type="text" inputmode="numeric" pattern="[0-9]*" id="numin" maxlength="7" placeholder="Your guess" autocomplete="off" ${done ? `disabled value="${esc(picked)}"` : ""}><button class="btn gold" type="submit" ${done ? "disabled" : ""}>Lock it in</button></form>`
+          : `<div class="pans ${q.type === "tf" ? "tf" : ""}">${q.answers.map((a, i) => `<button type="button" class="ans a${i} ${picked === i ? "picked" : ""}" data-i="${i}" ${done ? "disabled" : ""}><span class="sh">${SHAPES[i]}</span><span>${esc(a)}</span></button>`).join("")}</div>`}
+        <p class="lead" id="pmsg" aria-live="polite">${done ? "Locked in! Fingers crossed…" : ""}</p>
       </div></section>`;
       app.querySelectorAll(".pans .ans").forEach(b => b.addEventListener("click", () => answer(+b.dataset.i)));
-      const loop = () => { const tb = $("#tb"); if (!tb) return; const left = Math.max(0, deadline - performance.now()); tb.style.transform = `scaleX(${left / q.limit})`; if (left <= 0 && picked < 0) { const m = $("#pmsg"); if (m) m.textContent = "Time's up!"; app.querySelectorAll(".pans .ans").forEach(b => b.disabled = true); return; } if (left > 0) rafId = requestAnimationFrame(loop); };
+      const nf = $("#numform");
+      if (nf) { nf.addEventListener("submit", ev => { ev.preventDefault(); const v = parseInt($("#numin").value.replace(/[^0-9-]/g, ""), 10); if (Number.isFinite(v)) answerNum(v); }); if (!done) setTimeout(() => { try { $("#numin")?.focus(); } catch {} }, 50); }
+      const loop = () => { const tb = $("#tb"); if (!tb) return; const left = Math.max(0, deadline - performance.now()); tb.style.transform = `scaleX(${left / q.limit})`; if (left <= 0 && !done) { const m = $("#pmsg"); if (m) m.textContent = "Time's up!"; app.querySelectorAll(".pans .ans, #numform button, #numin").forEach(b => b.disabled = true); return; } if (left > 0) rafId = requestAnimationFrame(loop); };
       loop();
     } else if (s.phase === "reveal") {
-      const my = s.my;
-      const cls = !my ? "none" : my.ok ? "ok" : "no";
+      const my = s.my, num = s.q && s.q.type === "num";
+      const cls = !my ? "none" : my.ok || (num && my.pts) ? "ok" : "no";
+      const head = !my ? "Too slow!" : my.frozen && (my.ok || my.place <= 3) ? "Frozen! No points" : num ? (my.place === 1 ? "Closest guess!" : my.place <= 3 ? `${ord(my.place)} closest!` : "Not close enough!") : my.ok ? "Correct!" : "Not quite!";
       app.innerHTML = `${bar()}<section class="screen"><div class="result ${cls}">
-        <div class="h">${!my ? "Too slow!" : my.ok && my.frozen ? "Correct, but frozen!" : my.ok ? "Correct!" : "Not quite!"}</div>
-        ${my && my.ok ? `<div class="p">+${my.pts}</div>${s.streak >= 2 ? `<div>${s.streak} in a row 🔥</div>` : ""}` : `<div>The answer was <b>${esc(s.correctText)}</b></div>`}
+        <div class="h">${head}</div>
+        ${my && my.pts ? `<div class="p">+${my.pts}</div>` : ""}
+        ${num ? `<div>${my ? `You said <b>${esc(my.value)}</b>. ` : ""}The answer was <b>${esc(s.correctText)}</b></div>` : my && my.ok ? (s.streak >= 2 ? `<div>${s.streak} in a row 🔥</div>` : "") : `<div>The answer was <b>${esc(s.correctText)}</b></div>`}
+        ${s.wagerRes ? `<div>Gamble: <b>${s.wagerRes > 0 ? "+" : ""}${s.wagerRes}</b></div>` : ""}
       </div>
-      <p class="lead">You're <b>${ord(s.rank)}</b> of ${s.of} with ${s.score} points.</p></section>`;
-      if (phaseChanged) { if (my && my.ok) { Sound.play("right"); confetti(50); } else Sound.play("wrong"); if (navigator.vibrate) try { navigator.vibrate(my && my.ok ? 60 : [40, 60, 40]); } catch {} }
+      <p class="lead">You're <b>${ord(s.rank)}</b> of ${s.of} with ${s.score} points.</p>${reacts()}</section>`;
+      bindReacts();
+      const good = my && (my.ok || (num && my.pts));
+      if (phaseChanged) { if (good) { Sound.play("right"); confetti(50); } else Sound.play("wrong"); if (navigator.vibrate) try { navigator.vibrate(good ? 60 : [40, 60, 40]); } catch {} }
     } else if (s.phase === "final") {
       const top = s.top || [];
       app.innerHTML = `${bar()}<section class="screen"><div class="huge-emoji" aria-hidden="true">${s.rank === 1 ? "🏆" : s.rank <= 3 ? "🎁" : "🎄"}</div>
         <h1 class="big">${s.rank === 1 ? "You won!" : `You came ${ord(s.rank)}!`}</h1>
         <p class="lead">${s.score} points out of ${s.of} player${s.of === 1 ? "" : "s"}.</p>
+        ${s.teamWin ? `<p class="lead">${s.teamWin === "draw" ? "The teams tied!" : s.teamWin === s.team ? `Your team, the ${esc(s.team)}, won!` : `Team ${esc(s.teamWin)} won the team prize.`}</p>` : ""}
         <div class="card" style="text-align:center">${top.map((t, i) => `<div style="font-weight:800;font-size:20px">${["🥇", "🥈", "🥉"][i]} ${esc(t.name)} <span style="opacity:.7">${t.score}</span></div>`).join("")}</div>
-        <p class="muted-text">Merry Christmas!</p></section>`;
+        <p class="muted-text">Merry Christmas!</p>${reacts()}</section>`;
+      bindReacts();
       if (phaseChanged) { Sound.play(s.rank <= 3 ? "fanfare" : "right"); if (s.rank <= 3) { confetti(200); setTimeout(() => confetti(120), 900); } }
     }
+  }
+  function tapRace(phaseChanged) {
+    const e = s.event, k = "tap" + s.q?.n + (s.round?.num) + e.dur;
+    const startAt = performance.now() + e.startsIn;
+    if (tapKey !== k) {
+      tapKey = k; taps = 0;
+      app.innerHTML = `${bar()}<section class="screen"><p class="lead"><b>Frostbite's snowball fight!</b></p><p class="lead">Tap the snowball as fast as you can. Top 3 win points!</p>
+        <button type="button" class="snowball" id="snowball" aria-label="Tap the snowball"><span id="tapn">0</span></button><p class="big" id="tapmsg">Get ready…</p></section>`;
+      const btn = $("#snowball");
+      btn.addEventListener("pointerdown", ev => {
+        ev.preventDefault();
+        const now = performance.now(); if (now < startAt || now > startAt + e.dur) return;
+        taps++; $("#tapn").textContent = taps; btn.classList.remove("hit"); void btn.offsetWidth; btn.classList.add("hit");
+        if (taps % 3 === 0) Sound.play("tick");
+        if (now - tapSendT > 300) { tapSendT = now; try { conn.send({ t: "taps", n: taps }); } catch {} }
+      });
+      if (phaseChanged) { Sound.play("pop"); if (navigator.vibrate) try { navigator.vibrate([80, 40, 80]); } catch {} }
+    }
+    cancelAnimationFrame(tapRaf);
+    let sentFinal = false;
+    const loop = () => {
+      const m = $("#tapmsg"); if (!m) return;
+      const now = performance.now(), toGo = startAt - now, left = startAt + e.dur - now;
+      m.textContent = toGo > 3000 ? "Get ready…" : toGo > 0 ? String(Math.ceil(toGo / 1000)) : left > 0 ? `GO! ${Math.ceil(left / 1000)}` : "Time's up!";
+      $("#snowball").disabled = left <= 0;
+      if (left <= 0 && !sentFinal) { sentFinal = true; try { conn.send({ t: "taps", n: taps }); } catch {} }
+      if (left > -2000) tapRaf = requestAnimationFrame(loop);
+    };
+    loop();
   }
   function answer(i) {
     if (!s || s.phase !== "question" || (s.my && s.my.choice >= 0)) return;
@@ -655,6 +839,13 @@ const Player = (() => {
     Sound.play("tap");
     s.my = { choice: i }; render(s);
     try { conn.send({ t: "ans", n: s.q.n, choice: i }); } catch {}
+  }
+  function answerNum(v) {
+    if (!s || s.phase !== "question" || (s.my && s.my.value != null)) return;
+    if (deadline - performance.now() < -500) return;
+    Sound.play("tap");
+    s.my = { value: v }; render(s);
+    try { conn.send({ t: "ans", n: s.q.n, value: v }); } catch {}
   }
   addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && mode === "player" && !stopped && (!conn || !conn.open)) { retry = 0; again(); } });
   return { start, get state() { return s; } };
