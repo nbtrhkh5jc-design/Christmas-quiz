@@ -17,6 +17,8 @@ A live Christmas quiz for the whole family. One screen hosts (a TV, laptop or iP
    - **Frostbite's gamble:** players bet 25%, 50% or all their points on the next question. Tap **Lock in the bets**.
    - **Room challenge:** a silly challenge for the room. Tap the winner (or winners) for 250 points, then carry on.
 
+**Drinking forfeits (optional):** tick **Drinking forfeits after each round** in the lobby. After each round, a forfeit screen shows who takes sips: the round's lowest scorer, anyone who missed the last question and one unlucky player Frostbite picks. The round winner gets to hand out sips. Players tick **I'm on soft drinks** when they join, and in the lobby you can tap the 🍺/🧃 button next to anyone's name to switch it. Sips only, and anyone can pass.
+
 After the last question, Frostbite hands out joke awards (Fastest Thumbs, Most Sabotaged, Snowball Champion and more) before the winner is revealed.
 
 Players can also tap emoji reactions on their phones to make them float up the big screen.

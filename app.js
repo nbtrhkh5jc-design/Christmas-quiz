@@ -180,6 +180,7 @@ function home(err = "") {
       <input type="text" id="code" class="code" maxlength="4" inputmode="text" autocapitalize="characters" spellcheck="false" placeholder="ABCD" value="${esc(code)}">
       <label for="name">Your name</label>
       <input type="text" id="name" maxlength="16" placeholder="e.g. Rudolph" value="${esc(store.get("xq-name", ""))}" spellcheck="false">
+      <label class="check"><input type="checkbox" id="kid" ${store.get("xq-kid", false) ? "checked" : ""}> I'm on soft drinks (for forfeits)</label>
       <p class="err" id="err" role="alert">${esc(err)}</p>
       <button class="btn gold wide" type="submit">Join the fun</button>
     </form>
@@ -192,6 +193,7 @@ function home(err = "") {
     if (c.length !== 4) return $("#err").textContent = "The code has 4 letters. It's on the host's screen.";
     if (!n) return $("#err").textContent = "Pop your name in first.";
     store.set("xq-name", n); store.set("xq-lastcode", c);
+    store.set("xq-kid", $("#kid").checked);
     Player.start(c, n);
   });
   $("#hostbtn").addEventListener("click", () => Host.start());
@@ -238,7 +240,7 @@ const Host = (() => {
 
   function newGame(code) {
     loadCustom();
-    return { code, phase: "lobby", players: {}, rounds: ROUNDS.map(r => r.id), secs: 20, perRound: 7, frosty: true, teams: false, deck: [], idx: -1, qStart: 0, answers: {}, prevRanks: {}, mod: {}, cur: {}, event: null, lastEvent: "", sinceEvent: 0, line: "" };
+    return { code, phase: "lobby", players: {}, rounds: ROUNDS.map(r => r.id), secs: 20, perRound: 7, frosty: true, teams: false, drinks: false, deck: [], idx: -1, qStart: 0, answers: {}, prevRanks: {}, mod: {}, cur: {}, event: null, lastEvent: "", sinceEvent: 0, line: "" };
   }
   function makeDeck() {
     const deck = [], played = store.get("xq-played", {});
@@ -345,6 +347,7 @@ const Host = (() => {
       if (g.teams) { const c = [0, 1].map(t => players().filter(x => x.team === t && x !== p).length); p.team = c[0] <= c[1] ? 0 : 1; }
       Sound.play("pop");
     } else if (p.gone) { p.gone = false; }
+    if (m.kid) p.kid = true;
     const old = conns.get(pid); if (old && old !== conn && !old.relay) try { old.close(); } catch {}
     conns.set(pid, conn);
     save(); render(); sendState(pid);
@@ -426,6 +429,7 @@ const Host = (() => {
       }
       if (g.phase === "reveal") { const a = g.answers[pid]; s.correct = it.correct; s.correctText = it.num ? String(it.q.n) : it.buzz ? it.q.answer : it.answers[it.correct]; s.my = a ? { choice: a.choice, value: a.value, ok: a.ok, pts: a.pts, frozen: a.frozen, place: a.place || 0 } : null; s.streak = p.streak; s.wagerRes = (g.wagerRes || {})[pid] || 0; }
     }
+    if (g.phase === "forfeit") { const f = (g.forfeit || []).find(x => x.pid === pid); s.forfeit = f ? { sips: f.sips, give: f.give, why: f.why } : null; s.kid = !!p.kid; }
     if (g.phase === "awards") s.awards = (g.awards || []).filter(a => a.pid === pid).map(a => a.title);
     if (g.phase === "final") { s.top = rk.slice(0, 3).map(x => ({ name: x.name, score: x.score })); if (g.teams) { const ts = teamScores(); s.teamWin = ts[0].avg === ts[1].avg ? "draw" : ts[0].avg > ts[1].avg ? TEAMS[0] : TEAMS[1]; } }
     return s;
@@ -438,7 +442,7 @@ const Host = (() => {
     FB.unlock();
     g.deck = makeDeck(); g.idx = 0; g.prevRanks = {}; g.mod = {}; g.cur = {}; g.sinceEvent = 0; g.lastEvent = ""; g.event = null;
     for (const p of Object.values(g.players)) { p.score = 0; p.streak = 0; p.st = null; }
-    g.awards = null;
+    g.awards = null; g.roundStart = {}; g.lastWrong = [];
     g.phase = "intro"; Sound.play("jingle");
     if (g.frosty) { g.line = FB.pick(FB.L.hello); Sound.play("crackle"); const ms = FB.staticBurst(); commit(); speak(g.line, ms); }
     else { g.line = ""; commit(); }
@@ -518,39 +522,67 @@ const Host = (() => {
     g.wagerRes = {};
     for (const [pid, amt] of Object.entries(g.cur.wager || {})) { const p = g.players[pid]; if (!p) continue; const a = g.answers[pid]; const d = a && a.ok ? amt : -Math.min(amt, p.score); p.score += d; g.wagerRes[pid] = d; }
     for (const p of players()) { const a = g.answers[p.pid]; if (a && a.ok) { p.score += a.pts; p.streak = (p.streak || 0) + 1; st(p).best = Math.max(st(p).best, p.streak); } else p.streak = 0; }
+    g.lastWrong = it.buzz ? [] : players().filter(p => conns.has(p.pid) && !(g.answers[p.pid] && g.answers[p.pid].ok)).map(p => p.pid);
     g.phase = "reveal"; Sound.play("reveal"); commit();
   }
   function next() {
     if (g.phase === "event" && g.event && !g.event.resolved && ["sabotage", "gamble"].includes(g.event.type)) return resolveEvent();
     if (g.phase === "intro" || g.phase === "event") return askQuestion();
     if (g.phase === "question") return reveal();
+    if (g.phase === "forfeit") { FB.hush(); return g.afterForfeit === "intro" ? startIntro() : endGame(); }
     if (g.phase === "reveal") {
       FB.hush();
       if (g.idx + 1 < g.deck.length) return nextQuestion();
-      if (g.idx + 1 >= g.deck.length && g.phase === "reveal" && players().length) {
-        g.awards = computeAwards(); if (!g.awards.length) return goFinal();
+      if (g.drinks) return goForfeit("end");
+      return endGame();
+    }
+    if (g.phase === "awards") return goFinal();
+  }
+  function endGame() {
+    if (players().length) {
+      g.awards = computeAwards();
+      if (g.awards.length) {
         g.phase = "awards"; Sound.play("jingle");
         if (g.frosty) { g.line = FB.pick(FB.L.awards); commit(); speak(g.line, 400); } else { g.line = ""; commit(); }
         return;
       }
-      return goFinal();
     }
-    if (g.phase === "awards") return goFinal();
+    return goFinal();
   }
   function goFinal() {
     g.phase = "final"; Sound.play("fanfare"); setTimeout(() => confetti(220), 2300); setTimeout(() => confetti(160), 3300);
     if (g.frosty) { g.line = FB.fill(FB.pick(FB.L.final), { winner: ranked()[0]?.name || "" }); setTimeout(() => FB.say(g.line), 3200); } else g.line = "";
     return commit();
   }
+  function startIntro() {
+    g.roundStart = Object.fromEntries(players().map(p => [p.pid, p.score]));
+    g.phase = "intro"; Sound.play("jingle");
+    if (g.frosty) { const it = item(g.idx); g.line = FB.fill(FB.pick(FB.L.round), { ...names(), n: g.rounds.indexOf(it.r.id) + 1, title: it.r.title }); commit(); speak(g.line, 600); }
+    else { g.line = ""; commit(); }
+  }
+  function goForfeit(after) {
+    g.forfeit = computeForfeits(); g.afterForfeit = after; g.phase = "forfeit"; Sound.play("crackle");
+    g.line = g.frosty ? FB.pick(FB.L.forfeit) : "";
+    commit(); if (g.line) speak(g.line, 300);
+  }
+  function computeForfeits() {
+    const ps = players().filter(p => conns.has(p.pid)), out = {}, rs = g.roundStart || {};
+    const add = (p, sips, why) => { const o = out[p.pid] || (out[p.pid] = { pid: p.pid, name: p.name, kid: !!p.kid, sips: 0, give: 0, why: [] }); o.sips = Math.min(3, o.sips + sips); if (why) o.why.push(why); return o; };
+    if (!ps.length) return [];
+    const gain = p => p.score - (rs[p.pid] ?? 0);
+    const lo = Math.min(...ps.map(gain)), hi = Math.max(...ps.map(gain));
+    if (ps.length > 1) ps.filter(p => gain(p) === lo).forEach(p => add(p, 2, "Lowest score this round"));
+    const top = ps.filter(p => gain(p) === hi);
+    if (hi > 0 && top.length === 1) { const o = add(top[0], 0, "Round winner"); o.give = 2; }
+    (g.lastWrong || []).forEach(pid => { const p = g.players[pid]; if (p && conns.has(pid)) add(p, 1, "Missed the last question"); });
+    const safe = ps.filter(p => !out[p.pid] || !out[p.pid].sips);
+    if (safe.length) add(FB.pick(safe), 1, "Frostbite just doesn't like you");
+    return Object.values(out).sort((a, b) => b.sips - a.sips || b.give - a.give);
+  }
   function nextQuestion() {
     const newRound = g.deck[g.idx + 1].ri !== g.deck[g.idx].ri;
     g.idx++;
-    if (newRound) {
-      g.phase = "intro"; Sound.play("jingle");
-      if (g.frosty) { const it = item(g.idx); g.line = FB.fill(FB.pick(FB.L.round), { ...names(), n: g.rounds.indexOf(it.r.id) + 1, title: it.r.title }); commit(); speak(g.line, 600); }
-      else { g.line = ""; commit(); }
-      return;
-    }
+    if (newRound) return g.drinks ? goForfeit("intro") : startIntro();
     if (g.frosty && players().length && (g.sinceEvent >= 5 || (g.sinceEvent >= 3 && Math.random() < .45))) {
       makeEvent(); g.phase = "event"; Sound.play("crackle"); const ms = FB.staticBurst();
       if (g.event.type === "taprace") g.event.start = Date.now() + ms + 6500;
@@ -583,7 +615,7 @@ const Host = (() => {
     cancelAnimationFrame(timerRAF);
     if (g && g.phase !== "event") clearInterval(liveTimer);
     if (!g) return;
-    const f = { lobby: rLobby, intro: rIntro, question: rQuestion, reveal: rReveal, final: rFinal, event: rEvent, awards: rAwards }[g.phase];
+    const f = { lobby: rLobby, intro: rIntro, question: rQuestion, reveal: rReveal, final: rFinal, event: rEvent, awards: rAwards, forfeit: rForfeit }[g.phase];
     f();
   }
   function rLobby() {
@@ -603,7 +635,7 @@ const Host = (() => {
         </div>
         <div class="players">
           <h2>${ps.length ? `${ps.length} player${ps.length > 1 ? "s" : ""} ready` : "Waiting for players to join…"}</h2>
-          ${g.teams ? `<div class="muted-text">Tap a name to swap their team.</div>` : ""}<div class="chips ${ps.length > 12 ? "many" : ""}">${ps.map(p => `<span class="chip ${conns.has(p.pid) ? "" : "off"} ${seenChips.has(p.pid) ? "" : "new"} ${g.teams ? "t" + p.team : ""}" ${g.teams ? `data-team="${esc(p.pid)}"` : ""}>${g.teams && ps.length <= 12 ? `<small>${TEAMS[p.team]}</small> ` : ""}${esc(p.name)}<button type="button" data-kick="${esc(p.pid)}" aria-label="Remove ${esc(p.name)}">×</button></span>`).join("")}</div>
+          ${g.teams ? `<div class="muted-text">Tap a name to swap their team.</div>` : ""}<div class="chips ${ps.length > 12 ? "many" : ""}">${ps.map(p => `<span class="chip ${conns.has(p.pid) ? "" : "off"} ${seenChips.has(p.pid) ? "" : "new"} ${g.teams ? "t" + p.team : ""}" ${g.teams ? `data-team="${esc(p.pid)}"` : ""}>${g.teams && ps.length <= 12 ? `<small>${TEAMS[p.team]}</small> ` : ""}${esc(p.name)}${g.drinks ? `<button type="button" data-kid="${esc(p.pid)}" aria-label="Soft drinks for ${esc(p.name)}" title="Soft drinks on or off">${p.kid ? "🧃" : "🍺"}</button>` : ""}<button type="button" data-kick="${esc(p.pid)}" aria-label="Remove ${esc(p.name)}">×</button></span>`).join("")}</div>
           <div class="settings">
             <h3>Rounds (${total} questions)</h3>
             <div class="opts">${ROUNDS.map(r => `<label class="opt"><input type="checkbox" data-round="${r.id}" ${g.rounds.includes(r.id) ? "checked" : ""}>${esc(r.title)}</label>`).join("")}</div>
@@ -611,7 +643,7 @@ const Host = (() => {
             <div class="opts">${[15, 20, 30].map(s => `<label class="opt"><input type="radio" name="secs" value="${s}" ${g.secs === s ? "checked" : ""}>${s} seconds</label>`).join("")}</div>
             <h3 style="margin-top:10px">Questions per round</h3>
             <div class="opts">${[[3, "3"], [5, "5"], [7, "7"], [10, "10"], [99, "All"]].map(([n, t]) => `<label class="opt"><input type="radio" name="per" value="${n}" ${g.perRound === n ? "checked" : ""}>${t}</label>`).join("")}</div>
-            <div class="opts" style="margin-top:10px"><label class="opt"><input type="checkbox" id="frosty" ${g.frosty ? "checked" : ""}>Frostbite interrupts the game</label><label class="opt"><input type="checkbox" id="teams" ${g.teams ? "checked" : ""}>Teams: Elves vs Reindeer</label></div>
+            <div class="opts" style="margin-top:10px"><label class="opt"><input type="checkbox" id="frosty" ${g.frosty ? "checked" : ""}>Frostbite interrupts the game</label><label class="opt"><input type="checkbox" id="teams" ${g.teams ? "checked" : ""}>Teams: Elves vs Reindeer</label><label class="opt"><input type="checkbox" id="drinks" ${g.drinks ? "checked" : ""}>Drinking forfeits after each round</label></div>
             <h3 style="margin-top:10px">Your own rounds</h3>
             <div class="opts"><button type="button" class="btn small" id="edfam">Family questions (${store.get("xq-family", []).length})</button><button type="button" class="btn small" id="edpho">Photo round (${store.get("xq-photos", []).length})</button></div>
             <p class="muted-text" style="margin:6px 0 0">Add your own questions or photos. Rounds you leave empty are skipped.</p>
@@ -626,6 +658,8 @@ const Host = (() => {
     app.querySelectorAll("[name=secs]").forEach(b => b.onchange = () => { g.secs = +b.value; save(); });
     app.querySelectorAll("[name=per]").forEach(b => b.onchange = () => { g.perRound = +b.value; save(); render(); });
     $("#frosty").onchange = e => { g.frosty = e.target.checked; save(); };
+    $("#drinks").onchange = e => { g.drinks = e.target.checked; save(); render(); };
+    app.querySelectorAll("[data-kid]").forEach(b => b.onclick = () => { const pl = g.players[b.dataset.kid]; if (pl) { pl.kid = !pl.kid; save(); render(); } });
     $("#teams").onchange = e => { g.teams = e.target.checked; if (g.teams) assignTeams(); save(); render(); broadcast(); };
     app.querySelectorAll("[data-team]").forEach(c => c.onclick = ev => { if (ev.target.closest("button")) return; const p = g.players[c.dataset.team]; if (p) { p.team = 1 - (p.team | 0); save(); render(); sendState(p.pid); } });
     $("#resetq").onclick = () => { store.del("xq-played"); render(); };
@@ -762,6 +796,16 @@ const Host = (() => {
     if (!b.by) return `<div class="buzzwait">Buzz on your phone if you know it!${b.locked.length ? `<small>Locked out: ${b.locked.map(id => esc(g.players[id]?.name)).join(", ")}</small>` : ""}</div>`;
     return `<div class="buzzed"><div class="who1">${esc(g.players[b.by]?.name)}</div><div>buzzed first! Answer out loud…</div>${b.revealed ? `<div class="numbox">${esc(it.q.answer)}</div>` : ""}</div>`;
   }
+  function rForfeit() {
+    const f = g.forfeit || [];
+    app.innerHTML = `<div class="stage">${topbar()}
+      <div class="intro" style="justify-content:flex-start"><h2 style="font-size:clamp(40px,6vw,72px)">Forfeit time!</h2>
+      ${g.line ? `<div class="fbline small">${FB.svg("live mini")}<div class="bubble">${esc(g.line)}</div></div>` : ""}
+      <div class="awards">${f.map((x, i) => `<div class="award" style="animation-delay:${.3 + i * .25}s"><div class="an">${x.kid ? "🧃" : "🍺"} ${esc(x.name)}</div><div class="at">${x.sips ? `${x.sips} sip${x.sips > 1 ? "s" : ""}${x.kid ? " of soft drink" : ""}` : ""}${x.give ? `${x.sips ? " · " : ""}gives out ${x.give} sips` : ""}</div><div class="ad">${x.why.map(esc).join(" · ")}</div></div>`).join("") || `<p class="lead">Everyone's safe this time!</p>`}</div>
+      <p class="muted-text">Sips only. 🧃 means soft drinks. Water always counts, and anyone can pass.</p></div>
+      <div class="controls"><button class="btn gold" id="go">${g.afterForfeit === "end" ? "On to the awards" : "Next round"}</button></div></div>`;
+    $("#go").onclick = next; $("#go").focus();
+  }
   function rAwards() {
     const a = g.awards || [];
     app.innerHTML = `<div class="stage">${topbar()}
@@ -824,7 +868,7 @@ const Host = (() => {
 
   addEventListener("keydown", e => {
     if (mode !== "host" || !g || e.target.matches("input")) return;
-    if ((e.key === " " || e.key === "ArrowRight") && ["intro", "reveal", "event", "awards"].includes(g.phase)) { e.preventDefault(); next(); }
+    if ((e.key === " " || e.key === "ArrowRight") && ["intro", "reveal", "event", "awards", "forfeit"].includes(g.phase)) { e.preventDefault(); next(); }
   });
   addEventListener("beforeunload", save);
 
@@ -844,7 +888,7 @@ const Player = (() => {
     try { if (conn) conn.close(); } catch {} try { peer && peer.destroy(); } catch {} peer = null; conn = null; clearTimeout(retryTimer);
     const fail = () => { if (joined || stopped) return; stop(); home(nogame ? `No game found with code ${code}. Check the code on the host's screen.` : "Couldn't connect to that game. Make sure the host screen is open and on show, then try again."); };
     relay = Relay.player(code, pid, onData, () => {
-      showBanner(""); tx({ t: "join", pid, name });
+      showBanner(""); tx({ t: "join", pid, name, kid: !!store.get("xq-kid", false) });
       clearInterval(pingT); pingT = setInterval(() => tx({ t: "ping" }), 5000);
       relayJoinT = setTimeout(fail, 9000);
     }, fail);
@@ -880,7 +924,7 @@ const Player = (() => {
     conn = peer.connect(PREFIX + code, { reliable: true });
     const thisConn = conn;
     const t = setTimeout(() => { if (!thisConn.open && conn === thisConn) { if (!joined) useRelay(); else again(); } }, 7000);
-    conn.on("open", () => { clearTimeout(t); retry = 0; showBanner(""); conn.send({ t: "join", pid, name }); });
+    conn.on("open", () => { clearTimeout(t); retry = 0; showBanner(""); conn.send({ t: "join", pid, name, kid: !!store.get("xq-kid", false) }); });
     conn.on("data", onData);
     conn.on("close", () => { if (conn === thisConn && !stopped) { showBanner("Connection lost. Reconnecting…"); again(); } });
     conn.on("error", () => {});
@@ -911,7 +955,7 @@ const Player = (() => {
   let taps = 0, tapSendT = 0, tapRaf = 0, tapKey = "";
   function render(prev) {
     cancelAnimationFrame(rafId);
-    const key = [s.phase, s.q?.n, s.my?.choice, s.my?.value, s.score, s.team, JSON.stringify(s.event || null), JSON.stringify(s.buzz || null), (s.awards || []).join()].join("|");
+    const key = [s.phase, s.q?.n, s.my?.choice, s.my?.value, s.score, s.team, JSON.stringify(s.event || null), JSON.stringify(s.buzz || null), (s.awards || []).join(), JSON.stringify(s.forfeit || null)].join("|");
     if (key === lastKey && s.phase !== "lobby") return;
     const phaseChanged = !prev || prev.phase !== s.phase || prev.q?.n !== s.q?.n;
     lastKey = key;
@@ -947,6 +991,14 @@ const Player = (() => {
       app.querySelectorAll("[data-w]").forEach(b => b.addEventListener("click", () => { Sound.play("tap"); app.querySelectorAll("[data-w]").forEach(x => x.classList.toggle("on", x === b)); try { tx({ t: "wager", pct: +b.dataset.w }); } catch {} }));
       bindReacts();
       if (phaseChanged) { Sound.play(e.you === "robbed" || e.you === "frozen" ? "wrong" : "pop"); if (navigator.vibrate) try { navigator.vibrate([80, 40, 80]); } catch {} }
+    } else if (s.phase === "forfeit") {
+      const f = s.forfeit, drink = s.kid ? "soft drink" : "drink";
+      app.innerHTML = `${bar()}<section class="screen"><div class="huge-emoji" aria-hidden="true">${s.kid ? "🧃" : "🍺"}</div><h1 class="big">Forfeit time!</h1>
+        ${f && f.sips ? `<div class="result no"><div class="h">Take ${f.sips} sip${f.sips > 1 ? "s" : ""}</div><div>of your ${drink}</div><div>${f.why.map(esc).join(" · ")}</div></div>` : `<div class="result ok"><div class="h">You're safe!</div></div>`}
+        ${f && f.give ? `<p class="lead"><b>Round winner!</b> Hand out ${f.give} sips to anyone you like.</p>` : ""}
+        <p class="muted-text">Sips only. Water always counts, and you can always pass.</p>${reacts()}</section>`;
+      bindReacts();
+      if (phaseChanged) Sound.play(f && f.sips ? "wrong" : "right");
     } else if (s.phase === "awards") {
       const aw = s.awards || [];
       app.innerHTML = `${bar()}<section class="screen"><div class="huge-emoji" aria-hidden="true">🏅</div><h1 class="big">Awards time!</h1>${aw.length ? `<p class="lead">Frostbite has given you:</p>${aw.map(t => `<div class="card" style="text-align:center;font-weight:800;font-size:22px">${esc(t)}</div>`).join("")}` : `<p class="lead">Look at the big screen to see who won what.</p>`}${reacts()}</section>`;
