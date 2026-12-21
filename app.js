@@ -272,7 +272,38 @@ const Host = (() => {
   }
   function code4() { let s = ""; const b = crypto.getRandomValues(new Uint8Array(4)); for (const x of b) s += CODE_CHARS[x % CODE_CHARS.length]; return s; }
 
+  let relay = null, relayCode = "";
+  const relayConns = new Map();
+  function startRelay(code) {
+    if (relay && relayCode === code) return;
+    if (relay) relay.end();
+    relayConns.clear(); relayCode = code;
+    try { relay = Relay.host(code, onRelayMsg, () => { if (!peer || !peer.open) { showBanner(""); render(); } }); } catch { relay = null; }
+  }
+  function onRelayMsg(pid, m) {
+    if (!m || typeof m !== "object" || !g) return;
+    let pc = relayConns.get(pid);
+    if (!pc) { pc = { relay: true, open: true, last: 0, send: x => relay && relay.send(pid, x), close() { this.open = false; } }; relayConns.set(pid, pc); }
+    pc.last = Date.now(); pc.open = true;
+    if (m.t === "join") { onJoin(pc, { ...m, pid }); return; }
+    if (!g.players[pid]) return;
+    if (m.t === "ping") { if (!conns.has(pid)) { conns.set(pid, pc); render(); sendState(pid); } return; }
+    if (!conns.has(pid)) conns.set(pid, pc);
+    route(pid, m);
+  }
+  setInterval(() => { // relay phones that stop pinging have left
+    if (!g) return; const now = Date.now(); let changed = false;
+    for (const [pid, c] of conns) if (c.relay && now - c.last > 16000) { conns.delete(pid); changed = true; }
+    if (changed) { render(); maybeAllAnswered(); }
+  }, 4000);
+  function route(pid, m) {
+    if (m.t === "ans") onAnswer(pid, m);
+    else if (m.t === "react") onReact(pid, m);
+    else if (m.t === "buzz") onBuzz(pid);
+    else if (g.phase === "event" && g.event) onEventMsg(pid, m);
+  }
   function connect(code, tries) {
+    startRelay(code);
     app.innerHTML = `<section class="screen"><h1 class="logo">Christmas Quiz</h1><p class="lead dots">Opening the North Pole hotline</p></section>`;
     if (peer) try { peer.destroy(); } catch {}
     peer = new Peer(PREFIX + code, peerOpts());
@@ -297,10 +328,7 @@ const Host = (() => {
     conn.on("data", m => {
       if (!m || typeof m !== "object") return;
       if (m.t === "join") pid = onJoin(conn, m);
-      else if (m.t === "ans" && pid) onAnswer(pid, m);
-      else if (m.t === "react" && pid) onReact(pid, m);
-      else if (m.t === "buzz" && pid) onBuzz(pid);
-      else if (pid && g.phase === "event" && g.event) onEventMsg(pid, m);
+      else if (pid && m.t !== "ping") route(pid, m);
     });
     conn.on("close", () => { if (pid && conns.get(pid) === conn) { conns.delete(pid); render(); maybeAllAnswered(); } });
     conn.on("error", () => {});
@@ -317,7 +345,7 @@ const Host = (() => {
       if (g.teams) { const c = [0, 1].map(t => players().filter(x => x.team === t && x !== p).length); p.team = c[0] <= c[1] ? 0 : 1; }
       Sound.play("pop");
     } else if (p.gone) { p.gone = false; }
-    const old = conns.get(pid); if (old && old !== conn) try { old.close(); } catch {}
+    const old = conns.get(pid); if (old && old !== conn && !old.relay) try { old.close(); } catch {}
     conns.set(pid, conn);
     save(); render(); sendState(pid);
     return pid;
@@ -808,6 +836,19 @@ const Host = (() => {
    ===================================================================== */
 const Player = (() => {
   const FB = window.Frostbite;
+  let relay = null, pingT = 0, relayJoinT = 0;
+  const tx = m => { try { if (relay) relay.send(m); else if (conn && conn.open) conn.send(m); } catch {} };
+  function useRelay(nogame) {
+    if (relay || stopped) return;
+    showBanner(joined ? "Switching to the backup connection…" : "");
+    try { if (conn) conn.close(); } catch {} try { peer && peer.destroy(); } catch {} peer = null; conn = null; clearTimeout(retryTimer);
+    const fail = () => { if (joined || stopped) return; stop(); home(nogame ? `No game found with code ${code}. Check the code on the host's screen.` : "Couldn't connect to that game. Make sure the host screen is open and on show, then try again."); };
+    relay = Relay.player(code, pid, onData, () => {
+      showBanner(""); tx({ t: "join", pid, name });
+      clearInterval(pingT); pingT = setInterval(() => tx({ t: "ping" }), 5000);
+      relayJoinT = setTimeout(fail, 9000);
+    }, fail);
+  }
   let peer = null, conn = null, code = "", name = "", pid = "", s = null, retry = 0, retryTimer = 0, rafId = 0, deadline = 0, joined = false, lastKey = "", stopped = false;
 
   function start(c, n) {
@@ -817,6 +858,8 @@ const Player = (() => {
     open();
   }
   function open() {
+    if (relay) return;
+    if (params.get("nortc") === "1") return useRelay();
     if (peer && !peer.destroyed) { dial(); return; }
     peer = new Peer(undefined, peerOpts());
     peer.on("open", dial);
@@ -824,10 +867,10 @@ const Player = (() => {
     peer.on("error", e => {
       if (stopped) return;
       if (e.type === "peer-unavailable") {
-        if (!joined) { stop(); home(`No game found with code ${code}. Check the code on the host's screen.`); return; }
+        if (!joined) return useRelay(true);
         return again();
       }
-      if (["network", "server-error", "socket-error", "socket-closed", "disconnected"].includes(e.type)) { showBanner("Connection lost. Reconnecting…"); return again(true); }
+      if (["network", "server-error", "socket-error", "socket-closed", "disconnected"].includes(e.type)) { if (!joined) return useRelay(); showBanner("Connection lost. Reconnecting…"); return again(true); }
       console.warn("peer error", e.type);
     });
   }
@@ -836,7 +879,7 @@ const Player = (() => {
     try { if (conn) conn.close(); } catch {}
     conn = peer.connect(PREFIX + code, { reliable: true });
     const thisConn = conn;
-    const t = setTimeout(() => { if (!thisConn.open && conn === thisConn) again(); }, 9000);
+    const t = setTimeout(() => { if (!thisConn.open && conn === thisConn) { if (!joined) useRelay(); else again(); } }, 7000);
     conn.on("open", () => { clearTimeout(t); retry = 0; showBanner(""); conn.send({ t: "join", pid, name }); });
     conn.on("data", onData);
     conn.on("close", () => { if (conn === thisConn && !stopped) { showBanner("Connection lost. Reconnecting…"); again(); } });
@@ -846,14 +889,14 @@ const Player = (() => {
     clearTimeout(retryTimer);
     if (stopped) return;
     retry++;
-    if (!joined && retry > 3) { stop(); home("Couldn't connect to that game. Check the code and your internet, then try again."); return; }
+    if (retry > 2) return useRelay();
     retryTimer = setTimeout(() => { if (full) { try { peer.destroy(); } catch {} peer = null; } open(); }, Math.min(1000 * retry, 5000));
   }
-  function stop() { stopped = true; clearTimeout(retryTimer); try { conn && conn.close(); } catch {} try { peer && peer.destroy(); } catch {} peer = null; conn = null; showBanner(""); }
+  function stop() { stopped = true; clearTimeout(retryTimer); clearInterval(pingT); clearTimeout(relayJoinT); try { relay && relay.end(); } catch {} relay = null; try { conn && conn.close(); } catch {} try { peer && peer.destroy(); } catch {} peer = null; conn = null; showBanner(""); }
 
   function onData(m) {
     if (!m || typeof m !== "object") return;
-    if (m.t === "state") { joined = true; const prev = s; s = m; name = m.name; if (m.q && m.phase === "question") deadline = performance.now() + m.remaining; render(prev); }
+    if (m.t === "state") { joined = true; clearTimeout(relayJoinT); const prev = s; s = m; name = m.name; if (m.q && m.phase === "question") deadline = performance.now() + m.remaining; render(prev); }
     else if (m.t === "locked" && s && s.q && m.n === s.q.n) { s.my = { choice: m.choice, value: m.value }; render(s); }
     else if (m.t === "kicked") { stop(); home("The host removed you from the game."); }
     else if (m.t === "msg") { stop(); home(m.text); }
@@ -863,7 +906,7 @@ const Player = (() => {
   function waiting(text, cls = "") { app.innerHTML = `${bar()}<section class="screen"><h1 class="big ${cls}">${esc(text)}</h1></section>`; }
   function reacts() { return `<div class="reacts" aria-label="Send a reaction to the big screen">${REACTS.map((r, i) => `<button type="button" data-r="${i}" aria-label="React ${r}">${r}</button>`).join("")}</div>`; }
   let lastReact = 0;
-  function bindReacts() { app.querySelectorAll("[data-r]").forEach(b => b.addEventListener("click", () => { const now = Date.now(); if (now - lastReact < 650) return; lastReact = now; b.classList.remove("sent"); void b.offsetWidth; b.classList.add("sent"); try { conn.send({ t: "react", e: +b.dataset.r }); } catch {} })); }
+  function bindReacts() { app.querySelectorAll("[data-r]").forEach(b => b.addEventListener("click", () => { const now = Date.now(); if (now - lastReact < 650) return; lastReact = now; b.classList.remove("sent"); void b.offsetWidth; b.classList.add("sent"); try { tx({ t: "react", e: +b.dataset.r }); } catch {} })); }
 
   let taps = 0, tapSendT = 0, tapRaf = 0, tapKey = "";
   function render(prev) {
@@ -900,8 +943,8 @@ const Player = (() => {
         body = `<p class="lead">${esc(msg)}</p>${e.challenge ? `<div class="card" style="text-align:center;font-weight:800;font-size:20px">${esc(e.challenge)}</div>` : ""}`;
       }
       app.innerHTML = `${bar()}<section class="screen"><div class="pfb small">${FB.svg("")}</div><p class="lead"><b>Frostbite has interrupted the game!</b></p><h1 class="big">${esc(e.title || "")}</h1>${body}${["sabotage", "gamble"].includes(e.type) && !e.resolved ? "" : reacts()}</section>`;
-      app.querySelectorAll("[data-v]").forEach(b => b.addEventListener("click", () => { Sound.play("tap"); app.querySelectorAll("[data-v]").forEach(x => x.classList.toggle("on", x === b)); try { conn.send({ t: "vote", target: b.dataset.v }); } catch {} }));
-      app.querySelectorAll("[data-w]").forEach(b => b.addEventListener("click", () => { Sound.play("tap"); app.querySelectorAll("[data-w]").forEach(x => x.classList.toggle("on", x === b)); try { conn.send({ t: "wager", pct: +b.dataset.w }); } catch {} }));
+      app.querySelectorAll("[data-v]").forEach(b => b.addEventListener("click", () => { Sound.play("tap"); app.querySelectorAll("[data-v]").forEach(x => x.classList.toggle("on", x === b)); try { tx({ t: "vote", target: b.dataset.v }); } catch {} }));
+      app.querySelectorAll("[data-w]").forEach(b => b.addEventListener("click", () => { Sound.play("tap"); app.querySelectorAll("[data-w]").forEach(x => x.classList.toggle("on", x === b)); try { tx({ t: "wager", pct: +b.dataset.w }); } catch {} }));
       bindReacts();
       if (phaseChanged) { Sound.play(e.you === "robbed" || e.you === "frozen" ? "wrong" : "pop"); if (navigator.vibrate) try { navigator.vibrate([80, 40, 80]); } catch {} }
     } else if (s.phase === "awards") {
@@ -919,7 +962,7 @@ const Player = (() => {
         <button type="button" class="buzzer" id="buzz" ${can ? "" : "disabled"}>${b.you === "first" ? "You're first!" : b.you === "locked" ? "Locked out" : b.by ? esc(b.by) : "BUZZ!"}</button>
         <p class="lead">${b.you === "first" ? "Say your answer out loud!" : b.by ? `${esc(b.by)} buzzed first.` : b.you === "locked" ? "Wait for the next question." : "Know it? Buzz!"}</p>
       </div></section>`;
-      $("#buzz").addEventListener("pointerdown", ev => { ev.preventDefault(); if ($("#buzz").disabled) return; $("#buzz").disabled = true; Sound.play("buzz"); if (navigator.vibrate) try { navigator.vibrate(120); } catch {} try { conn.send({ t: "buzz" }); } catch {} });
+      $("#buzz").addEventListener("pointerdown", ev => { ev.preventDefault(); if ($("#buzz").disabled) return; $("#buzz").disabled = true; Sound.play("buzz"); if (navigator.vibrate) try { navigator.vibrate(120); } catch {} try { tx({ t: "buzz" }); } catch {} });
       if (phaseChanged) Sound.play("start");
       if (b.you === "first" && prev && prev.buzz && prev.buzz.you !== "first" && navigator.vibrate) try { navigator.vibrate([100, 50, 100]); } catch {}
     } else if (s.phase === "question") {
@@ -979,7 +1022,7 @@ const Player = (() => {
         const now = performance.now(); if (now < startAt || now > startAt + e.dur) return;
         taps++; $("#tapn").textContent = taps; btn.classList.remove("hit"); void btn.offsetWidth; btn.classList.add("hit");
         if (taps % 3 === 0) Sound.play("tick");
-        if (now - tapSendT > 300) { tapSendT = now; try { conn.send({ t: "taps", n: taps }); } catch {} }
+        if (now - tapSendT > 300) { tapSendT = now; try { tx({ t: "taps", n: taps }); } catch {} }
       });
       if (phaseChanged) { Sound.play("pop"); if (navigator.vibrate) try { navigator.vibrate([80, 40, 80]); } catch {} }
     }
@@ -990,7 +1033,7 @@ const Player = (() => {
       const now = performance.now(), toGo = startAt - now, left = startAt + e.dur - now;
       m.textContent = toGo > 3000 ? "Get ready…" : toGo > 0 ? String(Math.ceil(toGo / 1000)) : left > 0 ? `GO! ${Math.ceil(left / 1000)}` : "Time's up!";
       $("#snowball").disabled = left <= 0;
-      if (left <= 0 && !sentFinal) { sentFinal = true; try { conn.send({ t: "taps", n: taps }); } catch {} }
+      if (left <= 0 && !sentFinal) { sentFinal = true; try { tx({ t: "taps", n: taps }); } catch {} }
       if (left > -2000) tapRaf = requestAnimationFrame(loop);
     };
     loop();
@@ -1000,16 +1043,16 @@ const Player = (() => {
     if (deadline - performance.now() < -500) return;
     Sound.play("tap");
     s.my = { choice: i }; render(s);
-    try { conn.send({ t: "ans", n: s.q.n, choice: i }); } catch {}
+    try { tx({ t: "ans", n: s.q.n, choice: i }); } catch {}
   }
   function answerNum(v) {
     if (!s || s.phase !== "question" || (s.my && s.my.value != null)) return;
     if (deadline - performance.now() < -500) return;
     Sound.play("tap");
     s.my = { value: v }; render(s);
-    try { conn.send({ t: "ans", n: s.q.n, value: v }); } catch {}
+    try { tx({ t: "ans", n: s.q.n, value: v }); } catch {}
   }
-  addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && mode === "player" && !stopped && (!conn || !conn.open)) { retry = 0; again(); } });
+  addEventListener("visibilitychange", () => { if (document.visibilityState !== "visible" || mode !== "player" || stopped) return; if (relay) tx({ t: "ping" }); else if (!conn || !conn.open) { retry = 0; again(); } });
   return { start, get state() { return s; } };
 })();
 

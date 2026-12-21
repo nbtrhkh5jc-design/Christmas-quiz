@@ -31,6 +31,7 @@ Players can also tap emoji reactions on their phones to make them float up the b
 
 ## Tips
 
+- Host on one device and join from others. Don't host and play on the same phone: switching away from the host page pauses the game.
 - Keep the host screen open and in front: if an iPad switches to another app, phones lose the game until you come back.
 - Turn the iPad's silent switch off and the volume up to hear the sounds and Frostbite. The speaker button mutes everything.
 - If someone's phone drops out, they just open the link again with the same name. Their score is kept.
@@ -38,4 +39,4 @@ Players can also tap emoji reactions on their phones to make them float up the b
 
 ## How it works
 
-Plain HTML, CSS and JavaScript, hosted on GitHub Pages. The host's browser runs the game, and phones connect to it directly using [PeerJS](https://peerjs.com/) (MIT licence), which uses the free PeerJS server to find each other. QR codes are made with [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT licence). Questions are in `questions.js`.
+Plain HTML, CSS and JavaScript, hosted on GitHub Pages. The host's browser runs the game, and phones connect to it directly using [PeerJS](https://peerjs.com/) (MIT licence), which uses the free PeerJS server to find each other. If a phone can't open a direct link (some mobile and public Wi-Fi networks block them), it automatically switches to a backup route through a free public MQTT relay (HiveMQ, with EMQX and Mosquitto as fallbacks) using [MQTT.js](https://github.com/mqttjs/MQTT.js) (MIT licence). Messages on that relay are not private, so the game only sends player names, answers and scores. QR codes are made with [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT licence). Questions are in `questions.js`.
