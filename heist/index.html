@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Your secrets: The midnight heist</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Limelight&family=Figtree:wght@500;700;800&display=swap">
+<style>
+:root{color-scheme:light;--bg:#06343a;--cream:#fff0d2;--ink:#08282c;--coral:#ff6273;--gold:#ffcf5c;--sand:#ecdcb8;--plum:#24103f;--display:"Limelight","Didot","Georgia",serif;--ui:"Figtree",system-ui,-apple-system,sans-serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:500 18px/1.45 var(--ui);-webkit-text-size-adjust:100%}
+main{max-width:720px;margin:auto;padding:16px max(16px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));display:grid;gap:14px}
+h1,h2{margin:0;font-family:var(--display);font-weight:400;line-height:1.1;text-wrap:balance}
+h1{color:var(--cream);font-size:clamp(30px,7vw,46px);padding-top:6px}h2{font-size:26px}
+p{margin:0}section{background:var(--cream);border-radius:22px;padding:18px;display:grid;gap:14px}
+section.mission{background:var(--plum);color:#fff}section.codes{background:var(--gold)}
+input{width:100%;min-height:54px;border-radius:12px;border:2px solid #b9a988;background:#fff;color:var(--ink);padding:8px 14px;font:700 20px var(--ui)}
+button{font:800 18px/1.2 var(--ui);min-height:54px;padding:10px 20px;border:0;border-radius:14px;background:var(--coral);color:#2b0309;box-shadow:0 5px 0 #b5303f;cursor:pointer;touch-action:manipulation}
+button.plain{background:#d9ecdf;color:var(--ink);box-shadow:0 5px 0 #8fb3a4}
+:focus-visible{outline:3px solid var(--coral);outline-offset:3px}
+.answer{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
+[role=alert]{color:#a32135;font-weight:700}[role=alert]:empty{display:none}
+.cipher{font:800 clamp(22px,6vw,34px)/1.35 var(--ui);letter-spacing:.08em;background:var(--plum);color:#ffe9a8;border-radius:14px;padding:14px;text-align:center;overflow-wrap:anywhere}
+.strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(33px,1fr));gap:4px;margin-top:10px}.strip span{background:#fff;border-radius:8px;text-align:center;font-size:14px;padding:4px 0;line-height:1.25}.strip b{display:block;font-size:17px}
+.clue{margin:0;padding-left:28px;font-weight:700;display:grid;gap:6px}
+.res{display:grid;gap:8px}.res div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 14px;background:var(--sand);border-radius:12px;font-weight:700;font-size:16px}.dig{flex:none;font:400 27px/1.1 var(--display);letter-spacing:.12em}.res .dig+span{text-align:right}
+.hint{background:var(--sand);border-radius:12px;padding:12px 14px;font-weight:700}
+.found{margin:0;padding:0;list-style:none;display:grid;gap:8px}.found li{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:2px solid rgba(8,40,44,.2);padding-top:8px}.found b.code{font:400 34px/1 var(--display);letter-spacing:.06em}.found small{display:block;font-size:15px}
+summary{font-weight:700;cursor:pointer;min-height:32px}
+.big{font-size:21px;font-weight:700;line-height:1.35}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+/* the few things quests.js needs from the main game */
+const rnd = n => Math.floor(Math.random() * n), pick = a => a[rnd(a.length)];
+const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = rnd(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const TYPES = { mid: { name: "Midnight" }, q: { name: "Question" }, dare: { name: "Dare" }, luck: { name: "Lucky" }, all: { name: "Everyone" }, duel: { name: "Duel" }, count: { name: "The Count" }, forfeit: { name: "Forfeit" } };
+const SQUARES = ["mid", "q", "dare", "luck", "all", "q", "count", "dare", "q", "duel", "forfeit", "q", "all", "dare", "luck", "q", "duel", "count", "dare", "q", "all", "forfeit", "q", "luck"];
+</script>
+<script src="quests.js"></script>
+<script src="player.js"></script>
+</body>
+</html>
