@@ -430,6 +430,8 @@ const Host = (() => {
       if (g.phase === "reveal") { const a = g.answers[pid]; s.correct = it.correct; s.correctText = it.num ? String(it.q.n) : it.buzz ? it.q.answer : it.answers[it.correct]; s.my = a ? { choice: a.choice, value: a.value, ok: a.ok, pts: a.pts, frozen: a.frozen, place: a.place || 0 } : null; s.streak = p.streak; s.wagerRes = (g.wagerRes || {})[pid] || 0; }
     }
     if (g.phase === "forfeit") { const f = (g.forfeit || []).find(x => x.pid === pid); s.forfeit = f ? { sips: f.sips, give: f.give, why: f.why } : null; s.kid = !!p.kid; }
+    if (g.phase === "standings" && g.stand) { const x = g.stand.rows.find(r => r.pid === pid); s.stand = { title: g.stand.title, num: g.stand.num, gain: x ? x.gain : 0, mv: x ? x.mv : 0, star: !!(x && x.star), leader: g.stand.rows[0]?.name || "" }; }
+    if (g.phase === "final") s.prize = !!g.prizeShown && rank === 1;
     if (g.phase === "awards") s.awards = (g.awards || []).filter(a => a.pid === pid).map(a => a.title);
     if (g.phase === "final") { s.top = rk.slice(0, 3).map(x => ({ name: x.name, score: x.score })); if (g.teams) { const ts = teamScores(); s.teamWin = ts[0].avg === ts[1].avg ? "draw" : ts[0].avg > ts[1].avg ? TEAMS[0] : TEAMS[1]; } }
     return s;
@@ -440,7 +442,7 @@ const Host = (() => {
     g.rounds = ROUNDS.filter(r => g.rounds.includes(r.id)).map(r => r.id);
     if (!g.rounds.length) return;
     FB.unlock();
-    g.deck = makeDeck(); g.idx = 0; g.prevRanks = {}; g.mod = {}; g.cur = {}; g.sinceEvent = 0; g.lastEvent = ""; g.event = null;
+    g.deck = makeDeck(); g.idx = 0; g.prevRanks = {}; g.standRanks = {}; g.stand = null; g.prizeShown = false; g.mod = {}; g.cur = {}; g.sinceEvent = 0; g.lastEvent = ""; g.event = null;
     for (const p of Object.values(g.players)) { p.score = 0; p.streak = 0; p.st = null; }
     g.awards = null; g.roundStart = {}; g.lastWrong = [];
     g.phase = "intro"; Sound.play("jingle");
@@ -536,6 +538,7 @@ const Host = (() => {
       if (g.drinks) return goForfeit("end");
       return endGame();
     }
+    if (g.phase === "standings") { FB.hush(); return g.drinks ? goForfeit("intro") : startIntro(); }
     if (g.phase === "awards") return goFinal();
   }
   function endGame() {
@@ -550,7 +553,7 @@ const Host = (() => {
     return goFinal();
   }
   function goFinal() {
-    g.phase = "final"; Sound.play("fanfare"); setTimeout(() => confetti(220), 2300); setTimeout(() => confetti(160), 3300);
+    g.phase = "final"; g.finalAt = Date.now(); Sound.play("fanfare"); setTimeout(() => confetti(220), 2300); setTimeout(() => confetti(160), 3300);
     if (g.frosty) { g.line = FB.fill(FB.pick(FB.L.final), { winner: ranked()[0]?.name || "" }); setTimeout(() => FB.say(g.line), 3200); } else g.line = "";
     return commit();
   }
@@ -559,6 +562,18 @@ const Host = (() => {
     g.phase = "intro"; Sound.play("jingle");
     if (g.frosty) { const it = item(g.idx); g.line = FB.fill(FB.pick(FB.L.round), { ...names(), n: g.rounds.indexOf(it.r.id) + 1, title: it.r.title }); commit(); speak(g.line, 600); }
     else { g.line = ""; commit(); }
+  }
+  // full table after every round except the last (the winner reveal shows it then)
+  function goStandings(r) {
+    const rs = g.roundStart || {}, prev = g.standRanks || {}, rk = ranked();
+    const rows = rk.map((p, i) => ({ pid: p.pid, name: p.name, score: p.score, team: p.team, kid: !!p.kid, gain: p.score - (rs[p.pid] ?? 0), mv: prev[p.pid] ? prev[p.pid] - (i + 1) : 0, pos: i + 1 }));
+    const hi = Math.max(0, ...rows.map(x => x.gain)), stars = rows.filter(x => hi > 0 && x.gain === hi);
+    rows.forEach(x => x.star = stars.length === 1 && stars[0] === x);
+    g.stand = { title: r.title, num: g.rounds.indexOf(r.id) + 1, of: g.rounds.length, rows };
+    g.standRanks = Object.fromEntries(rows.map(x => [x.pid, x.pos]));
+    g.phase = "standings"; Sound.play("jingle");
+    g.line = g.frosty && rows.length ? FB.fill(FB.pick(FB.L.standings), { leader: rows[0].name, last: rows[rows.length - 1].name }) : "";
+    commit(); if (g.line) speak(g.line, 500);
   }
   function goForfeit(after) {
     g.forfeit = computeForfeits(); g.afterForfeit = after; g.phase = "forfeit"; Sound.play("crackle");
@@ -580,9 +595,9 @@ const Host = (() => {
     return Object.values(out).sort((a, b) => b.sips - a.sips || b.give - a.give);
   }
   function nextQuestion() {
-    const newRound = g.deck[g.idx + 1].ri !== g.deck[g.idx].ri;
+    const newRound = g.deck[g.idx + 1].ri !== g.deck[g.idx].ri, done = item(g.idx).r;
     g.idx++;
-    if (newRound) return g.drinks ? goForfeit("intro") : startIntro();
+    if (newRound) return goStandings(done);
     if (g.frosty && players().length && (g.sinceEvent >= 5 || (g.sinceEvent >= 3 && Math.random() < .45))) {
       makeEvent(); g.phase = "event"; Sound.play("crackle"); const ms = FB.staticBurst();
       if (g.event.type === "taprace") g.event.start = Date.now() + ms + 6500;
@@ -605,7 +620,7 @@ const Host = (() => {
     return out;
   }
   function commit() { save(); render(); broadcast(); }
-  function backToLobby() { clearInterval(liveTimer); g.phase = "lobby"; g.idx = -1; g.deck = []; for (const p of Object.values(g.players)) { p.score = 0; p.streak = 0; } commit(); }
+  function backToLobby() { clearInterval(liveTimer); g.prizeShown = false; g.phase = "lobby"; g.idx = -1; g.deck = []; for (const p of Object.values(g.players)) { p.score = 0; p.streak = 0; } commit(); }
 
   /* ----- rendering ----- */
   function topbar(extra = "") {
@@ -615,7 +630,7 @@ const Host = (() => {
     cancelAnimationFrame(timerRAF);
     if (g && g.phase !== "event") clearInterval(liveTimer);
     if (!g) return;
-    const f = { lobby: rLobby, intro: rIntro, question: rQuestion, reveal: rReveal, final: rFinal, event: rEvent, awards: rAwards, forfeit: rForfeit }[g.phase];
+    const f = { lobby: rLobby, intro: rIntro, question: rQuestion, reveal: rReveal, final: rFinal, event: rEvent, awards: rAwards, forfeit: rForfeit, standings: rStandings }[g.phase];
     f();
   }
   function rLobby() {
@@ -647,6 +662,8 @@ const Host = (() => {
             <h3 style="margin-top:10px">Your own rounds</h3>
             <div class="opts"><button type="button" class="btn small" id="edfam">Family questions (${store.get("xq-family", []).length})</button><button type="button" class="btn small" id="edpho">Photo round (${store.get("xq-photos", []).length})</button></div>
             <p class="muted-text" style="margin:6px 0 0">Add your own questions or photos. Rounds you leave empty are skipped.</p>
+            <h3 style="margin-top:10px">Extras</h3>
+            <div class="opts"><button type="button" class="btn small" id="edvox">Frostbite's voice: ${esc(FB.voice.get().off ? "off" : FB.voice.styles().find(x => x.id === FB.voice.get().style)?.t || "Grumpy snowman")}</button><button type="button" class="btn small" id="edprize">${store.get("xq-prize", "") ? "🎁 Hidden prize is set" : "🎁 Hidden prize"}</button></div>
             <p class="muted-text" style="margin:10px 0 0">${fresh} questions you haven't played yet. Each game picks new ones first. <button type="button" class="btn ghost small" id="resetq" style="margin-left:6px">Forget played questions</button></p>
           </div>
           <div class="controls"><button class="btn gold" id="go" ${ps.length && g.rounds.length ? "" : "disabled"}>Start the quiz</button></div>
@@ -665,7 +682,56 @@ const Host = (() => {
     $("#resetq").onclick = () => { store.del("xq-played"); render(); };
     $("#edfam").onclick = () => editor("family");
     $("#edpho").onclick = () => editor("photos");
+    $("#edvox").onclick = voicePicker;
+    $("#edprize").onclick = prizeEditor;
     $("#go").onclick = begin;
+  }
+  function sheet(title, html, bind) {
+    const box = document.createElement("div"); box.className = "modal"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", title);
+    box.innerHTML = `<div class="sheet"><div class="sheethead"><h2>${esc(title)}</h2><button type="button" class="btn small" id="mclose">Done</button></div><div id="mbody">${html}</div></div>`;
+    document.body.append(box);
+    const close = () => { box.remove(); FB.hush(); render(); };
+    $("#mclose", box).onclick = close; bind(box, close);
+  }
+  // pick how Frostbite sounds; saved on this device only
+  function voicePicker() {
+    const V = FB.voice;
+    sheet("Frostbite's voice", `<p id="vmsg" class="muted-text" role="status"></p><div class="vlist" id="vlist"></div>
+      <details id="vmore"><summary>Choose a voice from this device</summary><div class="vlist" id="vall"></div></details>
+      <div class="opts" style="margin-top:12px"><button type="button" class="btn small ghostd" id="voff"></button></div>`, box => {
+      const row = (attr, id, t, d, on) => `<div class="vrow ${on ? "on" : ""}"><span><b>${esc(t)}</b>${d ? `<small>${esc(d)}</small>` : ""}</span><button type="button" class="btn small ghostd" data-h${attr}="${esc(id)}">Hear it</button><button type="button" class="btn small" data-u${attr}="${esc(id)}" ${on ? "disabled" : ""}>${on ? "Chosen" : "Choose"}</button></div>`;
+      const draw = () => {
+        const c = V.get(), vs = V.voices();
+        $("#vmsg", box).textContent = !V.supported() ? "This device can't speak, so Frostbite's words will just appear on screen." : document.documentElement.classList.contains("muted") ? "The sound is muted, so you won't hear anything. Unmute with the speaker button first." : c.off ? "Frostbite's voice is off. His words still appear on screen." : "";
+        $("#vlist", box).innerHTML = V.styles().map(x => row("s", x.id, x.t, x.d, !c.off && c.style === x.id)).join("");
+        $("#vall", box).innerHTML = vs.length ? row("v", "", "Automatic", "Let the game pick", !c.voice) + vs.map(v => row("v", v.name, v.name, v.lang, c.voice === v.name)).join("") : `<p class="muted-text">No voices found on this device yet.</p>`;
+        $("#voff", box).textContent = c.off ? "Let Frostbite talk" : "Stop Frostbite talking";
+        box.querySelectorAll("[data-hs]").forEach(b => b.onclick = () => { FB.unlock(); V.hear({ style: b.dataset.hs }); });
+        box.querySelectorAll("[data-us]").forEach(b => b.onclick = () => { V.set({ style: b.dataset.us, off: false }); draw(); V.hear({}); });
+        box.querySelectorAll("[data-hv]").forEach(b => b.onclick = () => { FB.unlock(); V.hear({ voice: b.dataset.hv }); });
+        box.querySelectorAll("[data-uv]").forEach(b => b.onclick = () => { V.set({ voice: b.dataset.uv, off: false }); draw(); V.hear({}); });
+      };
+      $("#voff", box).onclick = () => { V.set({ off: !V.get().off }); FB.hush(); draw(); };
+      draw(); let n = 0; const t = setInterval(() => { if (!box.isConnected || ++n > 10) return clearInterval(t); if (V.voices().length) { clearInterval(t); draw(); } }, 400);
+    });
+  }
+  // the hiding place stays on this device: it is never put in the game state or sent to phones
+  function prizeEditor() {
+    sheet("Hidden prize", `<p>Hide a prize somewhere in the house. Type where it is hidden. At the very end, you tap a button and the big screen tells the winner where to look.</p>
+      <p class="muted-text">It's kept only on this device and never sent to anyone's phone. The letters are hidden as you type, so it's safe to do this with the TV on.</p>
+      <div id="pstate"></div>`, box => {
+      const draw = () => {
+        const has = store.get("xq-prize", "");
+        $("#pstate", box).innerHTML = has ? `<p class="lead"><b>✓ A hiding place is saved.</b></p><div class="opts"><button type="button" class="btn small" id="pchange">Change it</button><button type="button" class="btn small ghostd" id="pdel">Remove the prize</button></div>`
+          : `<form class="mform" id="pform" autocomplete="off"><label for="pin">Where is it hidden?</label><input type="text" id="pin" class="secret" maxlength="120" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="e.g. In the airing cupboard behind the towels"><label class="check"><input type="checkbox" id="pshow"> Show what I'm typing</label><button type="submit" class="btn gold">Save the hiding place</button></form><p class="muted-text">Leave it empty and there's no hidden prize.</p>`;
+        if (has) { $("#pchange", box).onclick = () => { store.del("xq-prize"); draw(); }; $("#pdel", box).onclick = () => { store.del("xq-prize"); draw(); }; }
+        else {
+          $("#pshow", box).onchange = e => $("#pin", box).classList.toggle("secret", !e.target.checked);
+          $("#pform", box).onsubmit = e => { e.preventDefault(); const v = $("#pin", box).value.trim(); if (v) store.set("xq-prize", v); draw(); };
+        }
+      };
+      draw();
+    });
   }
   function editor(kind) {
     const c = CUSTOM[kind], photo = kind === "photos";
@@ -806,6 +872,17 @@ const Host = (() => {
       <div class="controls"><button class="btn gold" id="go">${g.afterForfeit === "end" ? "On to the awards" : "Next round"}</button></div></div>`;
     $("#go").onclick = next; $("#go").focus();
   }
+  function rStandings() {
+    const st = g.stand || { rows: [], title: "", num: 0, of: 0 }, rows = st.rows;
+    app.innerHTML = `<div class="stage">${topbar(`<span class="pill">Round ${st.num} of ${st.of} done</span>`)}
+      <div class="standhead"><h2>Standings after round ${st.num}</h2><div class="muted-text">${esc(st.title)}</div></div>
+      <div class="standtop">${g.line ? `<div class="fbline small">${FB.svg("live mini")}<div class="bubble">${esc(g.line)}</div></div>` : ""}
+      ${g.teams ? `<div class="panel standteams">${teamHtml()}</div>` : ""}</div>
+      <ol class="standings ${rows.length > 10 ? "two" : ""}">${rows.map((x, i) => `<li class="${x.pos === 1 ? "lead1" : ""}" style="animation-delay:${Math.min(i, 20) * 70}ms"><span class="pos">${x.pos}</span><span class="nm">${esc(x.name)}${x.star ? ` <small class="star">Round star</small>` : ""}${g.teams ? ` <small class="tt t${x.team}">${TEAMS[x.team]}</small>` : ""}</span><span class="gain">${x.gain > 0 ? "+" + x.gain : x.gain < 0 ? x.gain : "–"}</span><span class="mv ${x.mv < 0 ? "down" : ""}">${x.mv > 0 ? "▲" + x.mv : x.mv < 0 ? "▼" + -x.mv : ""}</span><span class="sc">${x.score}</span></li>`).join("")}</ol>
+      <div class="muted-text standkey">Middle number: points scored this round. Arrows: places moved since the last round.</div>
+      <div class="controls"><button class="btn gold" id="go">${g.drinks ? "Forfeit time" : "Next round"}</button></div></div>`;
+    $("#go").onclick = next; $("#go").focus();
+  }
   function rAwards() {
     const a = g.awards || [];
     app.innerHTML = `<div class="stage">${topbar()}
@@ -833,7 +910,7 @@ const Host = (() => {
         </div>
         <div class="panel"><h3>Leaderboard</h3>${g.teams ? teamHtml() : ""}${boardHtml(8)}</div>
       </div>
-      <div class="controls"><button class="btn gold" id="go">${last ? "Reveal the winner" : "Next question"}</button></div></div>`;
+      <div class="controls"><button class="btn gold" id="go">${last ? "Reveal the winner" : g.deck[g.idx + 1].ri !== g.deck[g.idx].ri ? "Round standings" : "Next question"}</button></div></div>`;
     $("#go").onclick = next; $("#go").focus();
   }
   function quip(right) {
@@ -852,23 +929,28 @@ const Host = (() => {
     const rk = ranked();
     return `<ol class="board">${rk.slice(0, max).map((p, i) => { const prev = g.prevRanks[p.pid], mv = prev ? prev - (i + 1) : 0; return `<li style="animation-delay:${i * 60}ms"><span class="pos">${i + 1}</span><span class="nm">${esc(p.name)}${p.streak >= 3 ? " 🔥" : ""}${g.teams ? ` <small class="tt t${p.team}">${TEAMS[p.team]}</small>` : ""}</span><span class="mv ${mv < 0 ? "down" : ""}">${mv > 0 ? "▲" + mv : mv < 0 ? "▼" + -mv : ""}</span><span class="sc">${p.score}</span></li>`; }).join("")}</ol>${rk.length > max ? `<div class="muted-text">and ${rk.length - max} more</div>` : ""}`;
   }
+  let prizeClosed = false;
   function rFinal() {
     const rk = ranked(), [a, b, c] = rk;
+    const prize = store.get("xq-prize", ""), winners = a ? rk.filter(p => p.score === a.score).map(p => p.name).join(" and ") : "";
     const pod = (p, k) => p ? `<div class="pod p${k}"><div class="nm">${esc(p.name)}</div><div class="sc">${p.score} pts</div><div class="blk">${k}</div></div>` : `<div class="pod p${k}"></div>`;
-    app.innerHTML = `<div class="stage">${topbar()}
+    app.innerHTML = `<div class="stage ${Date.now() - (g.finalAt || 0) > 5000 ? "noanim" : ""}">${topbar()}
       <p class="winner">${a ? `${esc(a.name)} wins!` : "Merry Christmas!"}</p>
       ${g.teams ? (() => { const ts = teamScores(); return `<p class="teamwin">${ts[0].avg === ts[1].avg ? "The teams are tied!" : `Team ${ts[0].avg > ts[1].avg ? TEAMS[0] : TEAMS[1]} wins the team prize!`} <span>${TEAMS[0]} ${ts[0].avg} · ${TEAMS[1]} ${ts[1].avg}</span></p>`; })() : ""}
       <div class="podium">${pod(b, 2)}${pod(a, 1)}${pod(c, 3)}</div>
-      ${rk.length > 3 ? `<div class="panel" style="max-height:22vh;flex:1"><h3>Everyone else</h3><ol class="board" start="4">${rk.slice(3).map((p, i) => `<li><span class="pos">${i + 4}</span><span class="nm">${esc(p.name)}</span><span></span><span class="sc">${p.score}</span></li>`).join("")}</ol></div>` : ""}
+      ${rk.length > 3 ? `<div class="panel rest"><h3>Everyone else</h3><ol class="board" start="4">${rk.slice(3).map((p, i) => `<li><span class="pos">${i + 4}</span><span class="nm">${esc(p.name)}</span><span></span><span class="sc">${p.score}</span></li>`).join("")}</ol></div>` : ""}
       ${g.line ? `<div class="fbline small">${FB.svg("live mini")}<div class="bubble">${esc(g.line)}</div></div>` : ""}
-      <div class="controls"><button class="btn ghost small" id="new">New game, new code</button><button class="btn gold" id="again">Play again with the same players</button></div></div>`;
+      ${prize && a ? (g.prizeShown && !prizeClosed ? `<div class="prizeover" role="dialog" aria-label="Hidden prize"><div class="prizebox"><div class="pt">🎁 ${esc(winners)}, your prize is hidden…</div><div class="pp">${esc(prize)}</div><div class="muted-text">Go and find it!</div><button class="btn small ghostd" id="prizex">Back to the scores</button></div></div>` : "") : ""}
+      <div class="controls">${prize && a ? `<button class="btn gold" id="prize">🎁 ${g.prizeShown ? "Show the prize again" : "Reveal the hidden prize"}</button>` : ""}<button class="btn ghost small" id="new">New game, new code</button><button class="btn gold" id="again">Play again with the same players</button></div></div>`;
     $("#again").onclick = backToLobby;
+    if ($("#prizex")) $("#prizex").onclick = () => { prizeClosed = true; render(); };
+    if ($("#prize")) $("#prize").onclick = () => { prizeClosed = false; g.prizeShown = true; Sound.play("fanfare"); confetti(200); commit(); if (g.frosty) FB.say(`Fine. ${winners}, your prize is hidden ${prize}. Now go away.`); };
     $("#new").onclick = () => { for (const c of conns.values()) send(c, { t: "msg", text: "The host started a new game with a new code." }); store.del("xq-host"); try { peer.destroy(); } catch {} conns.clear(); peer = null; start(true); };
   }
 
   addEventListener("keydown", e => {
     if (mode !== "host" || !g || e.target.matches("input")) return;
-    if ((e.key === " " || e.key === "ArrowRight") && ["intro", "reveal", "event", "awards", "forfeit"].includes(g.phase)) { e.preventDefault(); next(); }
+    if ((e.key === " " || e.key === "ArrowRight") && ["intro", "reveal", "event", "awards", "forfeit", "standings"].includes(g.phase)) { e.preventDefault(); next(); }
   });
   addEventListener("beforeunload", save);
 
@@ -955,7 +1037,7 @@ const Player = (() => {
   let taps = 0, tapSendT = 0, tapRaf = 0, tapKey = "";
   function render(prev) {
     cancelAnimationFrame(rafId);
-    const key = [s.phase, s.q?.n, s.my?.choice, s.my?.value, s.score, s.team, JSON.stringify(s.event || null), JSON.stringify(s.buzz || null), (s.awards || []).join(), JSON.stringify(s.forfeit || null)].join("|");
+    const key = [s.phase, s.q?.n, s.my?.choice, s.my?.value, s.score, s.team, JSON.stringify(s.event || null), JSON.stringify(s.buzz || null), (s.awards || []).join(), JSON.stringify(s.forfeit || null), JSON.stringify(s.stand || null), s.prize, s.rank].join("|");
     if (key === lastKey && s.phase !== "lobby") return;
     const phaseChanged = !prev || prev.phase !== s.phase || prev.q?.n !== s.q?.n;
     lastKey = key;
@@ -999,6 +1081,13 @@ const Player = (() => {
         <p class="muted-text">Sips only. Water always counts, and you can always pass.</p>${reacts()}</section>`;
       bindReacts();
       if (phaseChanged) Sound.play(f && f.sips ? "wrong" : "right");
+    } else if (s.phase === "standings") {
+      const x = s.stand || {};
+      app.innerHTML = `${bar()}<section class="screen"><div class="huge-emoji" aria-hidden="true">${s.rank === 1 ? "👑" : x.mv > 0 ? "📈" : "📋"}</div><h1 class="big">End of round ${x.num || ""}</h1>
+        <div class="card" style="text-align:center"><div style="font-weight:800;font-size:28px">You're ${ord(s.rank)} of ${s.of}</div><div style="font-size:20px;margin-top:4px">${x.gain > 0 ? `+${x.gain} points this round` : "No points this round"}${x.mv > 0 ? `, up ${x.mv} place${x.mv > 1 ? "s" : ""}` : x.mv < 0 ? `, down ${-x.mv} place${x.mv < -1 ? "s" : ""}` : ""}</div>${x.star ? `<div style="margin-top:6px;font-weight:800">⭐ Round star!</div>` : ""}</div>
+        <p class="lead">${s.rank === 1 ? "You're in the lead!" : `${esc(x.leader)} is in the lead.`} Look at the big screen for the full table.</p>${reacts()}</section>`;
+      bindReacts();
+      if (phaseChanged) Sound.play(s.rank === 1 || x.star ? "right" : "pop");
     } else if (s.phase === "awards") {
       const aw = s.awards || [];
       app.innerHTML = `${bar()}<section class="screen"><div class="huge-emoji" aria-hidden="true">🏅</div><h1 class="big">Awards time!</h1>${aw.length ? `<p class="lead">Frostbite has given you:</p>${aw.map(t => `<div class="card" style="text-align:center;font-weight:800;font-size:22px">${esc(t)}</div>`).join("")}` : `<p class="lead">Look at the big screen to see who won what.</p>`}${reacts()}</section>`;
@@ -1056,6 +1145,7 @@ const Player = (() => {
         <p class="lead">${s.score} points out of ${s.of} player${s.of === 1 ? "" : "s"}.</p>
         ${s.teamWin ? `<p class="lead">${s.teamWin === "draw" ? "The teams tied!" : s.teamWin === s.team ? `Your team, the ${esc(s.team)}, won!` : `Team ${esc(s.teamWin)} won the team prize.`}</p>` : ""}
         <div class="card" style="text-align:center">${top.map((t, i) => `<div style="font-weight:800;font-size:20px">${["🥇", "🥈", "🥉"][i]} ${esc(t.name)} <span style="opacity:.7">${t.score}</span></div>`).join("")}</div>
+        ${s.prize ? `<div class="result ok"><div class="h">🎁 Your prize!</div><div>Look at the big screen to find out where it's hidden.</div></div>` : ""}
         <p class="muted-text">Merry Christmas!</p>${reacts()}</section>`;
       bindReacts();
       if (phaseChanged) { Sound.play(s.rank <= 3 ? "fanfare" : "right"); if (s.rank <= 3) { confetti(200); setTimeout(() => confetti(120), 900); } }

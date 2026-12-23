@@ -19,6 +19,12 @@ A live Christmas quiz for the whole family. One screen hosts (a TV, laptop or iP
 
 **Drinking forfeits (optional):** tick **Drinking forfeits after each round** in the lobby. After each round, a forfeit screen shows who takes sips: the round's lowest scorer, anyone who missed the last question and one unlucky player Frostbite picks. The round winner gets to hand out sips. Players tick **I'm on soft drinks** when they join, and in the lobby you can tap the 🍺/🧃 button next to anyone's name to switch it. Sips only, and anyone can pass.
 
+**Standings after every round:** when a round ends, the big screen shows the full table of every player: their place, points scored that round, places moved since the last round and their total. The top scorer of the round gets a Round star. Phones show each player their own place. With teams on, the team bars sit on top. If forfeits are on, they come next. After the last round you go straight to the winner reveal, so the table doesn't give it away.
+
+**Frostbite's voice:** in the lobby, tap **Frostbite's voice** to pick how he sounds (grumpy snowman, booming ice giant, posh butler, spooky ghost or squeaky elf). Tap **Hear it** to try one. Under **Choose a voice from this device** you can pick any English voice your iPad has. You can also stop him talking, and his words will still appear on screen. The choice is saved on the host device.
+
+**Hidden prize (optional):** hide a prize somewhere, then in the lobby tap **🎁 Hidden prize** and type where it is. The letters are hidden as you type, so you can do it with the TV on. It's saved only on the host device and never sent to phones. On the winner screen, tap **🎁 Reveal the hidden prize** and the big screen tells the winner where to look (joint winners share it). Leave it empty and there's no prize step. To change or remove it, open the same button again.
+
 After the last question, Frostbite hands out joke awards (Fastest Thumbs, Most Sabotaged, Snowball Champion and more) before the winner is revealed.
 
 Players can also tap emoji reactions on their phones to make them float up the big screen.

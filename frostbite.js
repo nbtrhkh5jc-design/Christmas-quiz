@@ -91,6 +91,12 @@ window.Frostbite = (() => {
       "Before I reveal the winner, I've made up some awards. Mostly so I can be rude about you.",
       "Awards time! I spent all of thirty seconds on these. You're welcome."
     ],
+    standings: [
+      "{leader} is on top. For now. I've seen snowmen melt faster.",
+      "Look at that table. {last}, I'd hide if I were you.",
+      "{leader} leads! Enjoy it while it lasts. Mwah ha ha!",
+      "Halfway to misery. {leader} is winning, and I don't like it."
+    ],
     final: [
       "Fine. FINE. {winner} wins. I'm going back to my freezer. Bah, humbug!",
       "{winner} wins?! I demand a recount! Merry... ugh... Christmas, everyone."
@@ -114,33 +120,57 @@ window.Frostbite = (() => {
   };
 
   /* ----- speech ----- */
-  let voice = null;
-  function chooseVoice() {
-    try {
-      const vs = speechSynthesis.getVoices();
-      voice = vs.find(v => /en-GB/i.test(v.lang) && /male|daniel|arthur|oliver/i.test(v.name)) || vs.find(v => /en-GB/i.test(v.lang)) || vs.find(v => /^en/i.test(v.lang)) || null;
-    } catch {}
+  // Character styles change pitch and speed; the host can also pin a device voice. Saved on this device only.
+  const STYLES = [
+    { id: "grump", t: "Grumpy snowman", d: "The usual Frostbite: low and grumbly", pitch: .45, rate: .96, pref: /en-GB/i },
+    { id: "giant", t: "Booming ice giant", d: "Very deep and slow", pitch: .1, rate: .82, pref: /en-GB|en-US/i },
+    { id: "posh", t: "Posh butler", d: "Plummy and proper", pitch: .85, rate: .9, pref: /en-GB/i },
+    { id: "spooky", t: "Spooky ghost", d: "Slow and creepy", pitch: .6, rate: .72, pref: /en/i },
+    { id: "elf", t: "Squeaky elf", d: "High and fast", pitch: 1.9, rate: 1.15, pref: /en/i }
+  ];
+  const get = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } };
+  const set = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
+  let all = [];
+  function load() { try { all = speechSynthesis.getVoices().filter(v => /^en/i.test(v.lang)); } catch { all = []; } }
+  if ("speechSynthesis" in window) { load(); speechSynthesis.addEventListener?.("voiceschanged", load); }
+  const cfg = () => ({ style: "grump", voice: "", off: false, ...get("xq-voice", {}) });
+  const styleOf = id => STYLES.find(x => x.id === id) || STYLES[0];
+  function voiceFor(c) {
+    if (!all.length) load();
+    if (c.voice) { const v = all.find(v => v.name === c.voice); if (v) return v; }
+    const st = styleOf(c.style);
+    return all.find(v => st.pref.test(v.lang) && /male|daniel|arthur|oliver|fred|alex/i.test(v.name)) || all.find(v => st.pref.test(v.lang)) || all[0] || null;
   }
-  if ("speechSynthesis" in window) { chooseVoice(); speechSynthesis.addEventListener?.("voiceschanged", chooseVoice); }
   function unlock() { // iOS: first utterance must be inside a tap
     try { if (!("speechSynthesis" in window)) return; const u = new SpeechSynthesisUtterance(" "); u.volume = 0; speechSynthesis.speak(u); } catch {}
   }
+  function speakRaw(text, c, onend) {
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text), st = styleOf(c.style), v = voiceFor(c);
+      if (v) u.voice = v;
+      u.pitch = st.pitch; u.rate = st.rate; u.volume = 1;
+      u.onend = onend || null; u.onerror = () => {};
+      speechSynthesis.speak(u); return true;
+    } catch { return false; }
+  }
   function say(text, el) {
     const talk = on => document.querySelectorAll(el || ".frost.live").forEach(f => f.classList.toggle("talk", on));
-    const muted = document.documentElement.classList.contains("muted");
+    const muted = document.documentElement.classList.contains("muted"), c = cfg();
     let done = false; const end = () => { if (!done) { done = true; talk(false); } };
     talk(true);
     const fallback = setTimeout(end, Math.min(12000, 600 + text.length * 55));
-    if (muted || !("speechSynthesis" in window)) return;
-    try {
-      speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(text);
-      if (voice) u.voice = voice;
-      u.pitch = .45; u.rate = .96; u.volume = 1;
-      u.onend = () => { clearTimeout(fallback); end(); }; u.onerror = () => {};
-      speechSynthesis.speak(u);
-    } catch {}
+    if (muted || c.off || !("speechSynthesis" in window)) return;
+    speakRaw(text, c, () => { clearTimeout(fallback); end(); });
   }
+  const voice = {
+    styles: () => STYLES,
+    voices: () => { load(); return all; },
+    get: cfg,
+    set: c => set("xq-voice", { ...cfg(), ...c }),
+    hear: c => speakRaw("Ho ho... no. I am Frostbite, and this is my quiz.", { ...cfg(), ...c }),
+    supported: () => "speechSynthesis" in window
+  };
   function hush() { try { speechSynthesis.cancel(); } catch {} document.querySelectorAll(".frost.talk").forEach(f => f.classList.remove("talk")); }
 
   /* ----- crackly-TV interruption ----- */
@@ -159,5 +189,5 @@ window.Frostbite = (() => {
     return ms;
   }
 
-  return { svg, L, CHALLENGES, TITLES, QUIPS, pick, fill, say, hush, unlock, staticBurst };
+  return { voice, svg, L, CHALLENGES, TITLES, QUIPS, pick, fill, say, hush, unlock, staticBurst };
 })();
