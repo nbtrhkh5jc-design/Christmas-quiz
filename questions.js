@@ -260,3 +260,82 @@ window.ROUNDS = [
     ]
   }
 ];
+
+// Extra questions added on Christmas Eve 2026, merged into the rounds above.
+(() => {
+  const MORE = {
+    films: [
+      { q: "In Love Actually, what is the name of the ageing rock star played by Bill Nighy?", a: ["Billy Mack", "Danny Mack", "Billy Mason", "Bobby Mack"], c: 0, d: 2 },
+      { q: "In Elf, which department store does Buddy get a job in?", a: ["Gimbels", "Macy's", "Harrods", "Bloomingdale's"], c: 0, d: 3 },
+      { q: "In Home Alone 2, which city does Kevin end up in?", a: ["New York", "Miami", "Chicago", "Paris"], c: 0, d: 1 },
+      { q: "In Frozen, what is the name of Kristoff's reindeer?", a: ["Sven", "Bjorn", "Rudy", "Hans"], c: 0, d: 1 },
+      { q: "Which 2019 animated film is about a lazy postman sent to a frozen town in the far north?", a: ["Klaus", "Arthur Christmas", "The Star", "Abominable"], c: 0, d: 3 },
+      { q: "In How the Grinch Stole Christmas, what is the name of the little girl who catches the Grinch?", a: ["Cindy Lou Who", "Betty Lou Who", "Mary Lou Who", "Annie Who"], c: 0, d: 2 },
+      { q: "Which actor plays the Scrooge-like TV boss in Scrooged (1988)?", a: ["Bill Murray", "Chevy Chase", "Steve Martin", "Dan Aykroyd"], c: 0, d: 3 }
+    ],
+    songs: [
+      { q: "Fairytale of New York was a 1987 hit for The Pogues and which singer?", a: ["Kirsty MacColl", "Sinéad O'Connor", "Kate Bush", "Dolores O'Riordan"], c: 0, d: 2 },
+      { q: "Finish the lyric: \"Rudolph the Red-Nosed Reindeer had a very shiny...\"", a: ["nose", "coat", "sleigh", "bell"], c: 0, d: 1 },
+      { q: "Who sang Mistletoe and Wine, the UK Christmas number one in 1988?", a: ["Cliff Richard", "Shakin' Stevens", "Elton John", "Chris Rea"], c: 0, d: 2 },
+      { q: "Which singer had a 1986 song about Driving Home for Christmas?", a: ["Chris Rea", "Phil Collins", "Rod Stewart", "Mark Knopfler"], c: 0, d: 2 },
+      { q: "Merry Christmas Everyone was the UK Christmas number one in 1985 for which singer?", a: ["Shakin' Stevens", "Cliff Richard", "David Essex", "Alvin Stardust"], c: 0, d: 2 },
+      { q: "The song Walking in the Air comes from which Christmas film?", a: ["The Snowman", "The Polar Express", "Arthur Christmas", "The Grinch"], c: 0, d: 1 },
+      { q: "Finish the lyric: \"Sleigh bells ring, are you listening? In the lane, snow is...\"", a: ["glistening", "falling", "shining", "drifting"], c: 0, d: 1 }
+    ],
+    emoji: [
+      { emoji: "🎄🎸💃", q: "Which Christmas song is this?", a: ["Rockin' Around the Christmas Tree", "Jingle Bell Rock", "Last Christmas", "Step into Christmas"], c: 0, d: 1 },
+      { emoji: "🚗🏠🎄", q: "Which Christmas song is this?", a: ["Driving Home for Christmas", "White Christmas", "Stay Another Day", "Merry Xmas Everybody"], c: 0, d: 1 },
+      { emoji: "🤫🌙👶", q: "Which carol is this?", a: ["Silent Night", "O Holy Night", "The First Noel", "Hark! The Herald Angels Sing"], c: 0, d: 1 },
+      { emoji: "👑👑👑⭐", q: "Which carol is this?", a: ["We Three Kings", "Good King Wenceslas", "The First Noel", "O Come, All Ye Faithful"], c: 0, d: 1 },
+      { emoji: "❤️🎁💔", q: "Which Christmas song is this?", a: ["Last Christmas", "Blue Christmas", "Lonely This Christmas", "Stay Another Day"], c: 0, d: 2 }
+    ],
+    world: [
+      { q: "In Poland, the Christmas Eve supper traditionally begins when what appears in the sky?", a: ["The first star", "The moon", "The northern lights", "A shooting star"], c: 0, d: 2 },
+      { q: "In Wales, the old Mari Lwyd tradition involves carrying what from house to house?", a: ["A horse's skull on a pole", "A giant leek", "A dragon lantern", "A wooden goat"], c: 0, d: 3 },
+      { q: "In Brazil, what is Father Christmas called?", a: ["Papai Noel", "Babbo Natale", "Père Noël", "Weihnachtsmann"], c: 0, d: 2, fact: "Babbo Natale is Italian, Père Noël is French and Weihnachtsmann is German." },
+      { q: "In Scotland, what is the big New Year's Eve celebration called?", a: ["Hogmanay", "Burns Night", "Ceilidh", "Up Helly Aa"], c: 0, d: 1 },
+      { q: "In Germany, what is an Adventskranz?", a: ["A wreath with four candles", "A Christmas market stall", "A spiced biscuit", "A carol for Advent"], c: 0, d: 2 }
+    ],
+    food: [
+      { q: "Which fruit is made into the sauce traditionally served with roast turkey?", a: ["Cranberries", "Redcurrants", "Cherries", "Raspberries"], c: 0, d: 1 },
+      { q: "A Buck's Fizz is orange juice mixed with what?", a: ["Champagne", "Vodka", "Lemonade", "White rum"], c: 0, d: 1 },
+      { q: "What flavour are classic red and white candy canes?", a: ["Peppermint", "Strawberry", "Cinnamon", "Aniseed"], c: 0, d: 1 },
+      { q: "What are the S-shaped Swedish saffron buns eaten on St Lucia's Day called?", a: ["Lussekatter", "Kanelbullar", "Semlor", "Pepparkakor"], c: 0, d: 3 },
+      { q: "Wassail, the hot drink of old English carol singers, is usually made with which fruit?", a: ["Apples", "Plums", "Pears", "Oranges"], c: 0, d: 2 }
+    ],
+    trivia: [
+      { q: "In which country did the custom of the decorated Christmas tree begin?", a: ["Germany", "England", "USA", "Sweden"], c: 0, d: 1 },
+      { q: "Which royal couple made Christmas trees popular in Britain, after an 1848 newspaper picture?", a: ["Queen Victoria and Prince Albert", "King George III and Queen Charlotte", "King Edward VII and Queen Alexandra", "King George V and Queen Mary"], c: 0, d: 2 },
+      { q: "Frankincense and myrrh, two of the Wise Men's gifts, come from what?", a: ["Tree resin", "Flowers", "Seashells", "Spices from roots"], c: 0, d: 2 },
+      { q: "Tradition says Christmas decorations should come down by which night?", a: ["Twelfth Night", "Boxing Night", "New Year's Eve", "Bonfire Night"], c: 0, d: 2 },
+      { q: "Why do robins appear on so many Christmas cards?", a: ["Victorian postmen wore red and were nicknamed robins", "Robins only sing in December", "Robins were Queen Victoria's favourite bird", "Robins migrate to Britain at Christmas"], c: 0, d: 3 },
+      { q: "Which of these reindeer names means a female fox?", a: ["Vixen", "Comet", "Cupid", "Dancer"], c: 0, d: 2 }
+    ],
+    truefalse: [
+      { type: "tf", q: "Mistletoe is a parasite that grows on trees.", a: ["True", "False"], c: 0, d: 2 },
+      { type: "tf", q: "Coca-Cola adverts invented Santa's red suit.", a: ["True", "False"], c: 1, d: 3, fact: "Santa was drawn in red long before Coca-Cola's 1930s adverts." },
+      { type: "tf", q: "Rudolph's nose is blue in the original story.", a: ["True", "False"], c: 1, d: 1 },
+      { type: "tf", q: "Penguins live at the North Pole.", a: ["True", "False"], c: 1, d: 1, fact: "Wild penguins live in the southern half of the world." },
+      { type: "tf", q: "A Christmas Carol was first published in 1843.", a: ["True", "False"], c: 0, d: 3 }
+    ],
+    numbers: [
+      { type: "num", q: "How many doors does a usual Advent calendar have?", n: 24, d: 1 },
+      { type: "num", q: "In what year was The Muppet Christmas Carol released?", n: 1992, d: 3 },
+      { type: "num", q: "In what year was The Snowman cartoon first shown on British TV?", n: 1982, d: 3 },
+      { type: "num", q: "How many legs do three French hens, two turtle doves and a partridge have altogether?", n: 12, d: 2 }
+    ],
+    buzzer: [
+      { type: "buzz", q: "What do people traditionally kiss under at Christmas?", answer: "Mistletoe", d: 1 },
+      { type: "buzz", q: "Which character in A Christmas Carol says \"Bah! Humbug!\"?", answer: "Ebenezer Scrooge", d: 1 },
+      { type: "buzz", q: "Name the one reindeer of Santa's whose name starts with P.", answer: "Prancer", d: 2 },
+      { type: "buzz", q: "Where does Santa live?", answer: "The North Pole", d: 1 },
+      { type: "buzz", q: "What do children hang up on Christmas Eve for Santa to fill?", answer: "A stocking", d: 1 },
+      { type: "buzz", q: "What colour is Rudolph's nose?", answer: "Red", d: 1 }
+    ],
+    music: [
+      { type: "music", tune: "jolly", q: "Name that carol!", a: ["Jolly Old Saint Nicholas", "Up on the Housetop", "Jingle Bells", "Deck the Halls"], c: 0, d: 3 },
+      { type: "music", tune: "dingdong", q: "Name that carol!", a: ["Ding Dong Merrily on High", "Hark! The Herald Angels Sing", "Good King Wenceslas", "The Holly and the Ivy"], c: 0, d: 2 }
+    ]
+  };
+  for (const r of window.ROUNDS) if (MORE[r.id]) r.questions.push(...MORE[r.id]);
+})();

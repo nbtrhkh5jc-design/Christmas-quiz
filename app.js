@@ -44,14 +44,15 @@ const Sound = (() => {
       // iOS needs a sound played inside the gesture
       const b = ctx.createBuffer(1, 1, 22050), s = ctx.createBufferSource(); s.buffer = b; s.connect(ctx.destination); s.start(0);
     } catch {}
+    if (bgmWant && !bgmBus) bgmStart();
   }
   ["pointerdown", "touchend", "keydown"].forEach(e => addEventListener(e, unlock, { passive: true }));
-  function tone(freq, start, dur, type = "sine", vol = .18) {
+  function tone(freq, start, dur, type = "sine", vol = .18, dest) {
     if (muted || !ctx) return;
     const t = ctx.currentTime + start, o = ctx.createOscillator(), g = ctx.createGain();
     o.type = type; o.frequency.setValueAtTime(freq, t);
     g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + .01); g.gain.exponentialRampToValueAtTime(.0001, t + dur);
-    o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + dur + .05);
+    o.connect(g).connect(dest || ctx.destination); o.start(t); o.stop(t + dur + .05);
   }
   const bell = (f, s, v = .14) => { tone(f, s, 1.2, "sine", v); tone(f * 2.76, s, .5, "sine", v * .35); tone(f * 5.4, s, .25, "sine", v * .15); };
   const fx = {
@@ -77,10 +78,26 @@ const Sound = (() => {
     },
     fanfare() { [[523, 0], [659, .15], [784, .3], [1047, .45], [784, .75], [1047, .9]].forEach(([f, s]) => { tone(f, s, .45, "triangle", .14); tone(f / 2, s, .45, "sine", .08); }); [0, .3, .6, .9, 1.2].forEach(s => bell(1568, s + .9, .06)); }
   };
-  function setMuted(m) { muted = m; store.set("xq-muted", m); document.documentElement.classList.toggle("muted", m); $("#mute").setAttribute("aria-label", m ? "Unmute sounds" : "Mute sounds"); }
+  function setMuted(m) { muted = m; if (m) bgmStop(); else if (bgmWant) setTimeout(bgmStart, 50); store.set("xq-muted", m); document.documentElement.classList.toggle("muted", m); $("#mute").setAttribute("aria-label", m ? "Unmute sounds" : "Mute sounds"); }
   $("#mute").addEventListener("click", () => { setMuted(!muted); if (!muted) { unlock(); fx.tap(); } else window.Frostbite && Frostbite.hush(); });
   const FREQ = n => { const m = /^([A-G])(#?)(\d)$/.exec(n); if (!m) return 0; const k = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] ? 1 : 0); return 440 * 2 ** ((k - 9) / 12 + (+m[3] - 4)); };
   let tuneId = 0;
+  /* soft music-box carols in the background (host lobby, standings and final). Mute stops them. */
+  let bgmWant = false, bgmBus = null, bgmT = 0, bgmLast = "";
+  function bgmStop() { clearTimeout(bgmT); if (bgmBus) { const b = bgmBus; bgmBus = null; try { b.gain.setTargetAtTime(0, ctx.currentTime, .3); setTimeout(() => { try { b.disconnect(); } catch {} }, 1500); } catch {} } }
+  function bgmStart() {
+    if (muted || !ctx || bgmBus || !window.TUNES) return;
+    bgmBus = ctx.createGain(); bgmBus.gain.value = .35; bgmBus.connect(ctx.destination);
+    const bus = bgmBus;
+    (function loop() {
+      if (bus !== bgmBus) return;
+      const ids = Object.keys(TUNES).filter(k => k !== bgmLast), id = ids[Math.floor(Math.random() * ids.length)], t = TUNES[id]; bgmLast = id;
+      const beat = 60 / (t.bpm * .8); let at = .1;
+      for (const part of t.notes.split(/\s+/)) { const [n, b] = part.split(":"), f = FREQ(n), d = beat * +b; if (f) { tone(f, at, 1.4, "sine", .1, bus); tone(f * 2, at, .4, "sine", .025, bus); } at += d; }
+      bgmT = setTimeout(loop, (at + 2.5) * 1000);
+    })();
+  }
+  function bgm(on) { bgmWant = !!on; if (!on) bgmStop(); else if (!bgmBus) bgmStart(); }
   function tune(t) {
     if (muted || !ctx || !t) return 0;
     const id = ++tuneId, beat = 60 / t.bpm; let at = .05;
@@ -92,7 +109,7 @@ const Sound = (() => {
     }
     return at;
   }
-  return { play: n => { try { fx[n] && fx[n](); } catch {} }, tune: t => { try { return tune(t); } catch { return 0; } }, get muted() { return muted; } };
+  return { play: n => { try { fx[n] && fx[n](); } catch {} }, tune: t => { try { return tune(t); } catch { return 0; } }, bgm: on => { try { bgm(on); } catch {} }, get muted() { return muted; } };
 })();
 
 /* ---------- keep screen awake ---------- */
@@ -630,6 +647,7 @@ const Host = (() => {
     cancelAnimationFrame(timerRAF);
     if (g && g.phase !== "event") clearInterval(liveTimer);
     if (!g) return;
+    Sound.bgm(store.get("xq-bgm", true) && ["lobby", "standings", "final"].includes(g.phase));
     const f = { lobby: rLobby, intro: rIntro, question: rQuestion, reveal: rReveal, final: rFinal, event: rEvent, awards: rAwards, forfeit: rForfeit, standings: rStandings }[g.phase];
     f();
   }
@@ -658,7 +676,7 @@ const Host = (() => {
             <div class="opts">${[15, 20, 30].map(s => `<label class="opt"><input type="radio" name="secs" value="${s}" ${g.secs === s ? "checked" : ""}>${s} seconds</label>`).join("")}</div>
             <h3 style="margin-top:10px">Questions per round</h3>
             <div class="opts">${[[3, "3"], [5, "5"], [7, "7"], [10, "10"], [99, "All"]].map(([n, t]) => `<label class="opt"><input type="radio" name="per" value="${n}" ${g.perRound === n ? "checked" : ""}>${t}</label>`).join("")}</div>
-            <div class="opts" style="margin-top:10px"><label class="opt"><input type="checkbox" id="frosty" ${g.frosty ? "checked" : ""}>Frostbite interrupts the game</label><label class="opt"><input type="checkbox" id="teams" ${g.teams ? "checked" : ""}>Teams: Elves vs Reindeer</label><label class="opt"><input type="checkbox" id="drinks" ${g.drinks ? "checked" : ""}>Drinking forfeits after each round</label></div>
+            <div class="opts" style="margin-top:10px"><label class="opt"><input type="checkbox" id="frosty" ${g.frosty ? "checked" : ""}>Frostbite interrupts the game</label><label class="opt"><input type="checkbox" id="teams" ${g.teams ? "checked" : ""}>Teams: Elves vs Reindeer</label><label class="opt"><input type="checkbox" id="drinks" ${g.drinks ? "checked" : ""}>Drinking forfeits after each round</label><label class="opt"><input type="checkbox" id="bgm" ${store.get("xq-bgm", true) ? "checked" : ""}>Background carols</label></div>
             <h3 style="margin-top:10px">Your own rounds</h3>
             <div class="opts"><button type="button" class="btn small" id="edfam">Family questions (${store.get("xq-family", []).length})</button><button type="button" class="btn small" id="edpho">Photo round (${store.get("xq-photos", []).length})</button></div>
             <p class="muted-text" style="margin:6px 0 0">Add your own questions or photos. Rounds you leave empty are skipped.</p>
@@ -675,6 +693,7 @@ const Host = (() => {
     app.querySelectorAll("[name=secs]").forEach(b => b.onchange = () => { g.secs = +b.value; save(); });
     app.querySelectorAll("[name=per]").forEach(b => b.onchange = () => { g.perRound = +b.value; save(); render(); });
     $("#frosty").onchange = e => { g.frosty = e.target.checked; save(); };
+    $("#bgm").onchange = e => { store.set("xq-bgm", e.target.checked); render(); };
     $("#drinks").onchange = e => { g.drinks = e.target.checked; save(); render(); };
     app.querySelectorAll("[data-kid]").forEach(b => b.onclick = () => { const pl = g.players[b.dataset.kid]; if (pl) { pl.kid = !pl.kid; save(); render(); } });
     $("#teams").onchange = e => { g.teams = e.target.checked; if (g.teams) assignTeams(); save(); render(); broadcast(); };
@@ -1198,7 +1217,7 @@ const Player = (() => {
   return { start, get state() { return s; } };
 })();
 
-window.__xq = { Host, Player };
+window.__xq = { Host, Player, Sound };
 if (typeof Peer === "undefined") { app.innerHTML = `<section class="screen"><h1 class="logo">Christmas Quiz</h1><p class="lead">Couldn't load the game. Check your internet connection and reload the page.</p></section>`; }
 else if (params.get("host") === "1") Host.start();
 else home();

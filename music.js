@@ -13,5 +13,7 @@ window.TUNES = {
   faithful: { name: "O Come, All Ye Faithful", bpm: 170, notes: "G4:1 G4:2 D4:1 G4:2 A4:2 D4:4 B4:1 A4:1 B4:1 C5:1 B4:2 A4:2" },
   noel: { name: "The First Noel", bpm: 160, notes: "F#4:.5 E4:.5 D4:1.5 E4:.5 F#4:.5 G4:.5 A4:2 B4:.5 C#5:.5 D5:1 C#5:1 B4:1 A4:2" },
   godrest: { name: "God Rest Ye Merry, Gentlemen", bpm: 180, notes: "E4:1 E4:1 B4:1 B4:1 A4:1 G4:1 F#4:1 E4:1 D4:1 E4:1 F#4:1 G4:1 A4:1 B4:2" },
+  jolly: { name: "Jolly Old Saint Nicholas", bpm: 160, notes: "B4:1 B4:1 B4:1 B4:1 A4:1 A4:1 A4:2 G4:1 G4:1 G4:1 G4:1 B4:4" },
+  dingdong: { name: "Ding Dong Merrily on High", bpm: 150, notes: "G4:1 G4:1 A4:.5 G4:.5 F#4:.5 E4:.5 D4:3 R:1 G4:1 G4:1 A4:.5 G4:.5 F#4:.5 E4:.5 D4:3" },
   kings: { name: "We Three Kings", bpm: 150, notes: "B4:1 A4:.5 G4:1 E4:.5 F#4:.5 G4:.5 F#4:.5 E4:1.5" }
 };
