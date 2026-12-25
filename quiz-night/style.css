@@ -459,3 +459,11 @@ body::before{background:repeating-conic-gradient(from -4deg at 50% 118%,rgba(255
 .card .who span,.bubble .who span{color:#fff}
 /* small phones: keep all four answers in view */
 @media (max-height:620px){.player .pq{gap:8px}.player .pans{gap:7px}.player .pans:not(.tf) .ans{min-height:54px;padding:8px 12px}.player .pq .emoji{font-size:44px}.player .pq .flag{height:54px}.player .pq .photo{max-height:24svh}.player .pq .btn.small{padding:6px 12px}}
+/* a big crowd: every photo fits on one screen, with the buttons still in reach */
+.picwall.many{grid-template-columns:repeat(var(--c),minmax(0,1fr));gap:6px}
+.picwall.many figure{padding:3px}.picwall.many img{height:13vh}.picwall.many figcaption{font-size:14px;padding-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.event:has(.picwall.many){grid-template-columns:minmax(0,1fr)}.event:has(.picwall.many)>.fbbig{display:none}
+.votes.many{max-height:none;grid-template-columns:repeat(3,minmax(0,1fr))}.votes.many img{height:16svh}.votes.many .vote{font-size:15px;padding:8px 4px;overflow-wrap:anywhere}
+/* whatever happens above, the host's buttons can always be tapped */
+.host .controls{position:relative;z-index:6}
+.host .event{overflow:auto}

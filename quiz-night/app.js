@@ -488,9 +488,12 @@ const Host = (() => {
   new MutationObserver(viewSoon).observe(document.body, { childList: true, subtree: true, characterData: true });
   function echo(kind, v) { if (!g || !v || secret) return; for (const c of watchers.values()) send(c, { t: "do", kind, v }); }
   // photos, drawings and clips are sent only to a phone or screen that asks for one it's meant to show
+  // with a big crowd, sending every full photo to every phone would swamp the host's internet, so ids ending in ~ get a small copy
+  const tag = (id, n) => n > 6 ? id + "~" : id;
+  const small = p => p.tiny || (p.tiny = !p.src ? Promise.resolve("") : new Promise(ok => { const im = new Image(); im.onerror = () => ok(p.src); im.onload = () => { const k = Math.min(1, 300 / Math.max(im.width, im.height)), c = document.createElement("canvas"); c.width = im.width * k; c.height = im.height * k; c.getContext("2d").drawImage(im, 0, 0, c.width, c.height); const t = c.toDataURL("image/jpeg", .6); ok(t.length < p.src.length ? t : p.src); }; im.src = p.src; }));
   function onNeed(conn, m) {
-    const id = String(m.id || ""), it = id[0] === "q" && g.idx >= 0 && id === "q" + g.idx ? item(g.idx) : null, p = pics.get(id);
-    if (it && it.q.img) send(conn, { t: "media", id, src: it.q.img }); else if (p) send(conn, { t: "media", id, src: p.src, audio: p.audio });
+    const id = String(m.id || ""), it = id[0] === "q" && g.idx >= 0 && id === "q" + g.idx ? item(g.idx) : null, p = pics.get(id.replace("~", ""));
+    if (it && it.q.img) send(conn, { t: "media", id, src: it.q.img }); else if (p) small(p).then(src => send(conn, { t: "media", id, src: id.endsWith("~") ? src : p.src, audio: p.audio }));
   }
 
   function onConn(conn) {
@@ -772,7 +775,7 @@ const Host = (() => {
           s.event.stage = e.stage; s.event.prompt = e.prompt; s.event.mine = e.ans[pid] || ""; s.event.myVote = e.votes[pid] || "";
           if (e.stage !== "write") { const a = e.order[e.k]; s.event.k = e.k; s.event.n = e.order.length; s.event.says = e.ans[a]; s.event.own = a === pid; s.event.cands = ranked().filter(x => x.pid !== pid && e.ans[x.pid]).map(x => ({ pid: x.pid, name: x.name })).sort((x, y) => x.name.localeCompare(y.name)); if (e.stage === "show") { s.event.author = g.players[a]?.name || ""; s.event.right = e.right.includes(pid); s.event.fooled = e.fooled; } }
         }
-        if (e.type === "photo") { s.event.stage = e.stage; s.event.kind = e.kind; s.event.sent = !!e.subs[pid]; s.event.won = !!e.resolved && e.winners2.includes(pid); s.event.myVote = e.votes[pid] || ""; s.event.targetName = e.resolved ? e.winners2.map(x => g.players[x]?.name).join(" and ") : ""; if (e.stage === "vote") s.event.cands = entries(e).filter(x => x[0] !== pid).map(x => ({ pid: x[0], name: g.players[x[0]].name, mid: x[1] })); if (e.resolved && p.far) s.event.wins = entries(e).filter(x => e.winners2.includes(x[0])).map(x => ({ name: g.players[x[0]].name, mid: x[1] })); }
+        if (e.type === "photo") { s.event.stage = e.stage; s.event.kind = e.kind; s.event.sent = !!e.subs[pid]; s.event.won = !!e.resolved && e.winners2.includes(pid); s.event.myVote = e.votes[pid] || ""; s.event.targetName = e.resolved ? e.winners2.map(x => g.players[x]?.name).join(" and ") : ""; if (e.stage === "vote") s.event.cands = entries(e).filter(x => x[0] !== pid).map(x => ({ pid: x[0], name: g.players[x[0]].name, mid: tag(x[1], Object.keys(e.subs).length) })); if (e.resolved && p.far) s.event.wins = entries(e).filter(x => e.winners2.includes(x[0])).map(x => ({ name: g.players[x[0]].name, mid: x[1] })); }
         if (e.type === "taprace") { s.event.startsIn = e.start - Date.now(); s.event.dur = e.dur; s.event.done = !!e.done; s.event.prize = (e.prizes || {})[pid] || 0; }
         if (e.type === "gamble") s.event.myWager = e.wagers[pid] ?? null;
       }
@@ -1298,7 +1301,7 @@ const Host = (() => {
       const key = [e.stage, snap.length, voters.length, voted, ...subs.flat(), JSON.stringify(tally)].join("|");
       if (el.dataset.k !== key) { // only redraw on a change, so the photos don't flicker
         el.dataset.k = key;
-        el.innerHTML = `<div class="muted-text">${e.stage === "snap" ? `${subs.length} of ${snap.length} sent. Tap ${{ photo: "Take a photo", draw: "Start drawing", voice: "Record it" }[e.kind]} on your phone.` : e.stage === "vote" ? `Vote on your phones! ${voted} of ${voters.length} voted.` : ""}</div><div class="picwall n${Math.min(subs.length, 9)}">${subs.map(([pid, id]) => `<figure class="${e.resolved && e.winners2.includes(pid) ? "won" : ""}">${e.kind === "voice" ? `<button type="button" class="btn gold playv" data-pv="${id}">🔊 Play</button>` : `<img data-mid="${id}" src="${pics.get(id).src}" alt="${e.kind === "draw" ? "Drawing" : "Photo"} from ${esc(g.players[pid].name)}">`}<figcaption>${esc(g.players[pid].name)}${e.resolved ? ` <b>${count(tally[pid] || 0, "vote")}${e.winners2.includes(pid) ? " +300" : ""}</b>` : ""}</figcaption></figure>`).join("")}</div>`;
+        el.innerHTML = `<div class="muted-text">${e.stage === "snap" ? `${subs.length} of ${snap.length} sent. Tap ${{ photo: "Take a photo", draw: "Start drawing", voice: "Record it" }[e.kind]} on your phone.` : e.stage === "vote" ? `Vote on your phones! ${voted} of ${voters.length} voted.` : ""}</div><div class="picwall n${Math.min(subs.length, 9)} ${subs.length > 9 ? "many" : ""}" style="--c:${Math.ceil(subs.length / (subs.length > 14 ? 3 : 2))}">${subs.map(([pid, id]) => `<figure class="${e.resolved && e.winners2.includes(pid) ? "won" : ""}">${e.kind === "voice" ? `<button type="button" class="btn gold playv" data-pv="${id}">🔊 Play</button>` : `<img data-mid="${tag(id, subs.length)}" src="${pics.get(id).src}" alt="${e.kind === "draw" ? "Drawing" : "Photo"} from ${esc(g.players[pid].name)}">`}<figcaption>${esc(g.players[pid].name)}${e.resolved ? ` <b>${count(tally[pid] || 0, "vote")}${e.winners2.includes(pid) ? " +300" : ""}</b>` : ""}</figcaption></figure>`).join("")}</div>`;
         el.querySelectorAll("[data-pv]").forEach(b => b.onclick = () => { FB.hush(); Sound.playClip(pics.get(b.dataset.pv)?.audio || ""); echo("clip", b.dataset.pv); });
       }
       if (e.stage === "vote" && voters.length && voted === voters.length) photoStep();
@@ -1514,7 +1517,7 @@ const Player = (() => {
     document.body.append(pop); $("#popx", pop).onclick = closePop; if ($("#popv", pop)) { Media.want(m.id); $("#popv", pop).onclick = () => playMid(m.id); }
     Media.fill(); Sound.play("pop"); popT = setTimeout(closePop, m.kind === "voice" ? 15000 : 9000);
   }
-  async function playMid(id) { const a = Media.get(id); if (!a) { Media.want(id); return showBanner2("Still loading. Tap again in a moment."); } if (!await Sound.playClip(a.audio)) showBanner2("Turn the sound on to hear it."); }
+  async function playMid(id, tries = 0) { const a = Media.get(id); if (!a) { Media.want(id); showBanner2("Loading…"); if (tries < 20) setTimeout(() => playMid(id, tries + 1), 400); return; } if (!await Sound.playClip(a.audio)) showBanner2("Turn the sound on to hear it."); }
   function showBanner2(t) { showBanner(t); setTimeout(() => { if (banner && banner.textContent === t) showBanner(""); }, 2500); }
   // adds the host's words, tables and results to the finished phone screen
   function addFar() {
@@ -1687,7 +1690,7 @@ const Player = (() => {
           : `<p class="lead">Vote for someone to freeze. They'll score nothing on the next question!</p><div class="votes">${(e.cands || []).map(c => `<button type="button" class="vote ${e.myVote === c.pid ? "on" : ""}" data-v="${esc(c.pid)}">${esc(c.name)}</button>`).join("")}</div>${e.myVote ? `<p class="muted-text">Vote cast. You can change it until the host counts.</p>` : ""}`;
       } else if (e.type === "photo") {
         body = e.resolved ? `<p class="lead">${e.won ? "You won the challenge! <b>+300</b>" : e.targetName ? `<b>${esc(e.targetName)}</b> won the challenge!` : "Nobody won this one."}</p>${(e.wins || []).map(w => e.kind === "voice" ? `<button type="button" class="btn small" data-pm="${esc(w.mid)}">🔊 Play ${esc(w.name)}'s</button>` : `<img class="photo" data-mid="${esc(w.mid)}" alt="Winning entry by ${esc(w.name)}">`).join("")}`
-          : e.stage === "vote" ? (e.cands.length ? `<p class="lead">Vote for the best one. Not your own!</p><div class="votes pick">${e.cands.map(c => `<div>${e.kind === "voice" ? `<button type="button" class="btn small" data-pm="${esc(c.mid)}">🔊 Play</button>` : `<img data-mid="${esc(c.mid)}" alt="Entry from ${esc(c.name)}">`}<button type="button" class="vote ${e.myVote === c.pid ? "on" : ""}" data-v="${esc(c.pid)}">${esc(c.name)}</button></div>`).join("")}</div>` : `<p class="lead">The others are voting.</p>`)
+          : e.stage === "vote" ? (e.cands.length ? `<p class="lead">Vote for the best one. Not your own!</p><div class="votes pick ${e.cands.length > 6 ? "many" : ""}">${e.cands.map(c => `<div>${e.kind === "voice" ? `<button type="button" class="btn small" data-pm="${esc(c.mid)}">🔊 Play</button>` : `<img data-mid="${esc(c.mid)}" alt="Entry from ${esc(c.name)}">`}<button type="button" class="vote ${e.myVote === c.pid ? "on" : ""}" data-v="${esc(c.pid)}">${esc(c.name)}</button></div>`).join("")}</div>` : `<p class="lead">The others are voting.</p>`)
           : `<div class="card" style="text-align:center;font-weight:800;font-size:20px">${esc(e.challenge)}</div>${e.sent ? `<p class="lead"><b>Sent!</b> Wait for the vote, or send a better one.</p>` : ""}<button type="button" class="btn gold" id="snapgo1">${e.kind === "voice" ? `🎤 ${e.sent ? "Record another" : "Record it"}` : e.kind === "draw" ? `✏️ ${e.sent ? "Draw another" : "Start drawing"}` : `📷 ${e.sent ? "Send a different photo" : "Take a photo"}`}</button><p class="muted-text">You don't have to join in. You can still vote.</p>`;
       } else if (e.type === "taprace") {
         body = `<p class="lead">${e.prize ? `You won <b>${e.prize}</b> points! You tapped ${taps} times.` : `You tapped ${taps} times.`}</p>`;
@@ -1702,7 +1705,7 @@ const Player = (() => {
       }
       app.innerHTML = `${bar()}<section class="screen"><div class="pfb small">${FB.svg("")}</div><p class="lead"><b>${esc(FB.me.short)} has interrupted the game!</b></p><h1 class="big">${esc(e.title || "")}</h1>${body}${(["sabotage", "gamble"].includes(e.type) && !e.resolved || e.party) ? "" : reacts()}</section>`;
       if ($("#snapgo1")) $("#snapgo1").onclick = () => openSnap(e.challenge, { draw: "drawing", voice: "voice", photo: "photo" }[e.kind]);
-      app.querySelectorAll("[data-pm]").forEach(b => { Media.want(b.dataset.pm); b.onclick = () => playMid(b.dataset.pm); });
+      app.querySelectorAll("[data-pm]").forEach(b => { if (!s.event.cands || s.event.cands.length < 7) Media.want(b.dataset.pm); b.onclick = () => playMid(b.dataset.pm); });
       app.querySelectorAll("[data-v]").forEach(b => b.addEventListener("click", () => { Sound.play("tap"); app.querySelectorAll("[data-v]").forEach(x => x.classList.toggle("on", x === b)); try { tx({ t: "vote", target: b.dataset.v }); } catch {} }));
       app.querySelectorAll("[data-w]").forEach(b => b.addEventListener("click", () => { Sound.play("tap"); app.querySelectorAll("[data-w]").forEach(x => x.classList.toggle("on", x === b)); try { tx({ t: "wager", pct: +b.dataset.w }); } catch {} }));
       bindReacts();
