@@ -65,6 +65,7 @@ const T = {
       final: ["Fine. {winner} wins. My moustache is drooping with disappointment. Goodnight!", "{winner} wins?! Cut the cameras! Fetch my lawyer!", "Congratulations, {winner}. Your prize is my deepest resentment."],
       taunt: ["{random}, the camera adds ten pounds, but it can't add brains. Carry on.", "{leader}, stop smiling. It's putting me off my moustache wax.", "We've had a complaint about {last}'s answers. It was from me."]
     },
+    photos: ["Your best game-show winner face.", "A new prize for my show, made from things in this room."],
     challenges: ["Do your best game-show host walk across the room. Big smile, big wave!", "Give us your best evil laugh. The most villainous one wins!", "Do your best impression of someone else in this room. No names. Others must guess!", "Announce the weather as if it's the most exciting news in history. Ten seconds each!"]
   },
   birthday: {
@@ -78,6 +79,7 @@ const T = {
       final: ["{winner} wins! You may have ONE slice. A thin one. From the back.", "All right, {winner} takes the cake. Not THIS cake! Put the fork down!"],
       taunt: ["{random}, I can see you looking at my icing. Eyes on the questions.", "{leader} is winning. How sickly sweet. I should know, I'm forty per cent sugar.", "{last}, you're as flat as a cake with no baking powder."]
     },
+    photos: ["Your face when you open a terrible present.", "The best party hat you can make in one minute."],
     challenges: ["Sing Happy Birthday in the silliest voice you can manage!", "Everybody freeze! It's musical statues with no music. First to wobble is out.", "Mime opening the worst birthday present ever, and pretend to love it.", "Who can blow for the longest in one breath? Candle practice!"]
   },
   easter: {
@@ -91,6 +93,7 @@ const T = {
       final: ["{winner} wins. I've cracked under the pressure. Dismissed!", "Medal for {winner}. Everyone else: washing-up duty. Fall out!"],
       taunt: ["{random}, stand up straight when I'm shouting at you!", "{leader} is ahead. Don't get cocky. I've seen better soldiers dipped in yolk.", "{last}, that is a shell of a performance."]
     },
+    photos: ["Your best bunny ears.", "Something egg-shaped that is not an egg."],
     challenges: ["Do the best bunny hop across the room. Style counts!", "Walk like a chicken, cluck like a chicken. Best chicken wins!", "Balance something soft on your head. Last one still balancing wins!", "March on the spot like the finest soldier in the egg army!"]
   },
   summer: {
@@ -104,6 +107,7 @@ const T = {
       final: ["{winner} wins the treasure. I'm off to sulk under a rock.", "Shiver me pincers, {winner} wins! Now get off my beach!"],
       taunt: ["{random}, a seagull has just told me a very rude joke about you.", "{leader} is riding high. Tides turn, you know. Twice a day.", "{last}, I've met cleverer seaweed."]
     },
+    photos: ["Pretend you are on a sunny beach.", "Your best surfing pose."],
     challenges: ["Crab-walk race! Sideways, on hands and feet if you're able.", "Do your best seagull stealing chips. Noise is compulsory!", "Mime putting up a deckchair that is fighting back.", "Surf on the spot! Best wave-riding pose for ten seconds wins."]
   },
   halloween: {
@@ -117,6 +121,7 @@ const T = {
       final: ["{winner} has beaten me. I shall return to my field. And I shall remember your face.", "{winner} wins! Curses! Real ones! I'll post them to you."],
       taunt: ["{random}, don't look behind you. Too late. You looked, didn't you?", "{leader} is winning. The crows have been told.", "{last}, I have straw for brains and I'm still ahead of you."]
     },
+    photos: ["Your scariest face, lit from below.", "The spookiest corner of the room."],
     challenges: ["Best zombie walk across the room. Groaning encouraged!", "Howl like a werewolf at a full moon. Longest howl wins!", "Pull your scariest face and hold it for ten seconds.", "Tell a scary story in exactly one sentence."]
   }
 };
@@ -160,6 +165,14 @@ const SHARED = {
   tapwin: ["{name} wins, with {n} {tapDid}! Disgustingly energetic. Have some points.", "{n} {tapDid} by {name}! Somebody check that phone for scorch marks."],
   gamble: ["Fancy a gamble? Bet some of your points on the next question using your phone. Get it right and you win the bet. Get it wrong and the points are MINE!", "Feeling lucky? Choose your bet on your phone. Get it right and you win it. Get it wrong, and I keep it!"],
   gambled: ["{n} brave fools are gambling. I do love a gamble. Especially when you lose!", "The bets are in. {n} of you have risked your points. This should be fun."],
+  photo: ["Photo challenge! {challenge} Send it from your phone, then everyone votes. The best one wins 300 points.", "Cameras out! {challenge} Best photo wins 300 points, and I'll be judging you. All of you. Constantly."],
+  draw: ["Drawing challenge! {challenge} Use your finger on your phone, then everyone votes. The best one wins 300 points.", "Fingers at the ready, artists. I use the word loosely. {challenge} Best drawing wins 300 points."],
+  voicegame: ["Voice challenge! {challenge} Record it on your phone, then everyone votes. The best one wins 300 points.", "Clear your throats. {challenge} The best recording wins 300 points."],
+  guess: ["Draw and guess! One of you draws a secret word, and the rest of you type what you think it is. Fast guesses score more.", "Art class! One of you draws, everyone else guesses. I've seen better work from a sneezing horse."],
+  guessed: ["It was {word}. Correct guesses: {n}, no thanks to {name}'s drawing.", "{word}! Correct guesses: {n}. Well done, {name}. I think."],
+  who: ["Who said that? Answer the question on your phone, in secret. Then we'll see how well you know each other.", "Secrets time! Type your answer. Nobody will know it's you. Until I tell them."],
+  photovote: ["Well, these are dreadful. Vote on your phones for the least dreadful one!", "What am I looking at? Never mind. Vote for the best one. Not your own!"],
+  photowin: ["{name} wins the challenge! 300 points. Frame it. In a cupboard.", "The best one is by {name}. 300 points. The rest of you, stick to the quiz."],
   forfeit: ["End of the round, which means forfeits! Drinks up, you lot. Soft drinks only for the little ones.", "Forfeit time! My favourite part. Find your name on the screen and take your sips.", "The round is over and somebody has to pay. Sips, please! Juice for the youngsters, of course."],
   awards: ["Before I reveal the winner, I've made up some awards. Mostly so I can be rude about you.", "Awards time! I spent all of thirty seconds on these. You're welcome.", "And now, awards. Please hold your applause. Forever."],
   standings: ["{leader} is on top. For now.", "Look at that table. {last}, I'd hide if I were you.", "{leader} leads! Enjoy it while it lasts. Mwah ha ha!", "{leader} is winning, and I don't like it.", "{last}, the only way is up. Technically."],
@@ -171,7 +184,9 @@ const QUIPS = {
   some: ["{fast} was the fastest. Show-off.", "Hmm. {fast} got that quickly. Too quickly...", "{fast} again? I'm keeping an eye on you.", "Only {n} of you got that. Delicious.", "{fast}, nobody likes a know-it-all. Except your mum."]
 };
 const CHALLENGES = ["Everyone, stand on one leg. The last one still balancing wins!", "Freeze! The last one who stays completely still wins.", "Name as many countries as you can in 20 seconds.", "Hum a song until someone guesses it. First correct guess wins, and so does the hummer.", "Best dance move, ten seconds each. No music. No mercy.", "Say 'red lorry, yellow lorry' five times fast. Cleanest one wins!", "Everyone close your eyes and put a hand up when you think 30 seconds have passed. Closest wins!", "Find something in this room beginning with B. First one back wins!", "Rock, paper, scissors knockout. Pair up and play until one person is left!", "Do your best robot voice and introduce yourself.", "Tell a joke. The biggest groan wins.", "Staring contest! Last one to blink wins."];
-const TITLES = { double: "Double points!", steal: "Stop, thief!", quick: "Quick-fire!", freeze: "Frozen solid!", challenge: "Room challenge!", sabotage: "Sabotage!" };
+const PHOTOS = ["Your silliest face.", "The reddest thing you can find.", "Your best superhero pose.", "Something in this room that looks like a face.", "Your most dramatic pretend faint.", "A shoe being used as something else.", "The strangest thing within arm's reach.", "Your best shadow puppet.", "A film scene, acted out with whatever is nearby.", "The cosiest thing in the room."];
+const DRAWINGS = ["Draw your host. That's me. Be kind.", "Draw the person on your left.", "Draw a cat driving a bus.", "Draw your dream sandwich.", "Draw a dinosaur on a day out.", "Draw a self-portrait without looking at your phone.", "Draw a brand new animal.", "Draw a famous film in one picture.", "Draw a robot doing the washing up.", "Draw the worst holiday ever."];
+const TITLES = { voicegame: "Voice challenge!", photo: "Photo challenge!", draw: "Drawing challenge!", double: "Double points!", steal: "Stop, thief!", quick: "Quick-fire!", freeze: "Frozen solid!", challenge: "Room challenge!", sabotage: "Sabotage!" };
 
 const L = new Proxy({}, { get: (_, k) => [...(cur.L[k] || []), ...(SHARED[k] || [])] });
 
@@ -211,6 +226,7 @@ function speakRaw(text, c, onend) {
   } catch { return false; }
 }
 function say(text, el) {
+  if (api.echo) api.echo("say", text);
   const talk = on => document.querySelectorAll(el || ".frost.live").forEach(f => f.classList.toggle("talk", on));
   const muted = document.documentElement.classList.contains("muted"), c = cfg();
   let done = false; const end = () => { if (!done) { done = true; talk(false); } };
@@ -225,7 +241,7 @@ const voice = {
   hear: c => speakRaw(`I am ${cur.me.name}, and this is my quiz.`, { ...cfg(), ...c }),
   supported: () => "speechSynthesis" in window
 };
-function hush() { try { speechSynthesis.cancel(); } catch {} document.querySelectorAll(".frost.talk").forEach(f => f.classList.remove("talk")); }
+function hush() { if (api.echo) api.echo("hush", 1); try { speechSynthesis.cancel(); } catch {} document.querySelectorAll(".frost.talk").forEach(f => f.classList.remove("talk")); }
 
 /* ----- crackly-TV interruption ----- */
 function staticBurst(ms = 1100) {
@@ -243,10 +259,13 @@ function staticBurst(ms = 1100) {
   return ms;
 }
 
-return {
-  use, voice, svg, L, QUIPS, pick, fill, say, hush, unlock, staticBurst,
+const api = {
+  echo: null, use, voice, svg, L, QUIPS, pick, fill, say, hush, unlock, staticBurst,
   get theme() { return cur; }, get me() { return cur.me; },
   get CHALLENGES() { return [...cur.challenges, ...cur.challenges, ...CHALLENGES]; },
+  get PHOTOS() { return [...cur.photos, ...PHOTOS]; },
+  DRAWINGS,
   get TITLES() { return { ...TITLES, taunt: `${cur.me.short} says…`, taprace: cur.tap.title, gamble: `${cur.me.short}'s gamble` }; }
 };
+return api;
 })();

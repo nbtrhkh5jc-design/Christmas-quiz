@@ -26,33 +26,86 @@ window.Relay = (() => {
     return { end() { done = true; try { client && client.end(true); } catch {} } };
   }
 
+  /* Everything after the first hello is encrypted. The relay is public, so the two
+     sides swap ECDH public keys and use AES-GCM with the shared secret. Long
+     messages (photos, drawings, voice clips) are cut into pieces. */
+  const EC = { name: "ECDH", namedCurve: "P-256" }, PIECE = 24000;
+  const to64 = b => { b = new Uint8Array(b); let s = ""; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); };
+  const from64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const pair = () => crypto.subtle.generateKey(EC, false, ["deriveKey"]);
+  const pub = async k => to64(await crypto.subtle.exportKey("raw", k.publicKey));
+  const derive = async (mine, theirs) => crypto.subtle.deriveKey({ name: "ECDH", public: await crypto.subtle.importKey("raw", from64(theirs), EC, false, []) }, mine.privateKey, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
+
+  // one encrypted conversation: send() publishes, take() feeds in what arrives, both in order
+  function channel(key, publish, onMsg) {
+    let out = Promise.resolve(), into = Promise.resolve(); const parts = new Map();
+    return {
+      send(m) {
+        out = out.then(async () => {
+          const iv = crypto.getRandomValues(new Uint8Array(12)), ct = to64(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, new TextEncoder().encode(JSON.stringify(m)))), id = rid(), n = Math.ceil(ct.length / PIECE);
+          for (let i = 0; i < n; i++) publish({ id, i, n, v: to64(iv), c: ct.slice(i * PIECE, (i + 1) * PIECE) });
+        }).catch(() => {});
+      },
+      take(d) {
+        if (!(d.n > 0 && d.n <= 60 && d.i >= 0 && d.i < d.n) || typeof d.c !== "string") return;
+        let p = parts.get(d.id); if (!p) { p = { got: 0, a: [] }; parts.set(d.id, p); if (parts.size > 8) parts.delete(parts.keys().next().value); }
+        if (p.a[d.i] == null) { p.a[d.i] = d.c; p.got++; } if (p.got < d.n) return;
+        parts.delete(d.id);
+        into = into.then(async () => onMsg(JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: "AES-GCM", iv: from64(d.v) }, key, from64(p.a.join(""))))))).catch(() => {});
+      }
+    };
+  }
+
   function host(code, onMsg, onReady) {
-    let client = null;
+    let client = null; const mine = pair(), chans = new Map(); // pid -> { k, ch }
     const h = open(c => {
       client = c;
       c.subscribe(`${T}/${code}/up`, { qos: 0 });
-      c.on("message", (topic, buf) => { try { const d = JSON.parse(buf.toString()); if (d && typeof d.pid === "string" && d.m) onMsg(d.pid.slice(0, 24), d.m); } catch {} });
+      c.on("message", async (topic, buf) => {
+        let d; try { d = JSON.parse(buf.toString()); } catch { return; }
+        if (!d || typeof d.pid !== "string") return;
+        const pid = d.pid.slice(0, 24), down = x => { try { c.publish(`${T}/${code}/down/${pid}`, JSON.stringify(x)); } catch {} };
+        if (typeof d.k === "string") { // hello: agree a key, then answer with ours
+          try {
+            const k = await mine, old = chans.get(pid);
+            if (!old || old.k !== d.k) { const key = await derive(k, d.k); chans.set(pid, { k: d.k, ch: channel(key, down, m => onMsg(pid, m)) }); }
+            down({ k: await pub(k) });
+          } catch {}
+        } else if (chans.has(pid)) chans.get(pid).ch.take(d);
+        else down({ again: 1 }); // this page was reloaded and has forgotten the phone's key
+      });
       onReady && onReady();
     });
     return {
-      send(pid, m) { try { client && client.publish(`${T}/${code}/down/${pid}`, JSON.stringify(m)); } catch {} },
+      send(pid, m) { const x = chans.get(pid); if (x) x.ch.send(m); },
       get ready() { return !!client && client.connected; },
       end() { h && h.end(); }
     };
   }
 
   function player(code, pid, onMsg, onReady, onFail) {
-    let client = null;
-    const h = open(c => {
+    let client = null, ch = null, theirs = "", hello = 0, busy = false; const mine = pair();
+    const h = open(async c => {
       client = c;
+      const up = x => { try { c.publish(`${T}/${code}/up`, JSON.stringify({ pid, ...x })); } catch {} };
       c.subscribe(`${T}/${code}/down/${pid}`, { qos: 0 });
-      c.on("message", (topic, buf) => { try { onMsg(JSON.parse(buf.toString())); } catch {} });
-      onReady && onReady();
+      c.on("message", async (topic, buf) => {
+        let d; try { d = JSON.parse(buf.toString()); } catch { return; }
+        if (typeof d.k === "string") {
+          if (busy || d.k === theirs) return; busy = true;
+          try { ch = channel(await derive(await mine, d.k), up, onMsg); theirs = d.k; clearInterval(hello); onReady && onReady(); } catch {}
+          busy = false;
+        } else if (d.again) { up({ k: await pub(await mine) });
+        } else if (ch) ch.take(d);
+      });
+      const k = await pub(await mine); let n = 0;
+      const say = () => { if (ch) return; if (++n > 5) { clearInterval(hello); onFail && onFail(); return; } up({ k }); };
+      say(); hello = setInterval(say, 2500);
     }, onFail);
     return {
-      send(m) { try { client && client.publish(`${T}/${code}/up`, JSON.stringify({ pid, m })); } catch {} },
-      get ready() { return !!client && client.connected; },
-      end() { h && h.end(); }
+      send(m) { if (ch) ch.send(m); },
+      get ready() { return !!client && client.connected && !!ch; },
+      end() { clearInterval(hello); h && h.end(); }
     };
   }
   return { host, player };
