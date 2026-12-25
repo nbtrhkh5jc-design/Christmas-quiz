@@ -467,3 +467,23 @@ body::before{background:repeating-conic-gradient(from -4deg at 50% 118%,rgba(255
 /* whatever happens above, the host's buttons can always be tapped */
 .host .controls{position:relative;z-index:6}
 .host .event{overflow:auto}
+
+/* ---------- the wheel game and family questions ---------- */
+.gone{display:none!important}
+.wheel{display:block;width:100%;height:auto}.wheel.big{width:min(230px,34svh);margin:0 auto}
+.spinrow{flex:1;min-height:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:clamp(20px,4vw,56px);align-items:center}
+.spinbox{position:relative}.spinbox .wheel.big{width:min(40vh,30vw);filter:drop-shadow(0 10px 24px rgba(0,0,0,.4))}
+.pin{position:absolute;top:-20px;left:0;right:0;text-align:center;font-size:32px;line-height:1;z-index:1;color:var(--gold)}
+.spin{transform-origin:50px 50px;transform:rotate(var(--to));animation:wspin 2.3s cubic-bezier(.12,.7,.15,1)}.spin.done{animation:none}
+@keyframes wspin{from{transform:rotate(0)}}
+.late{animation:latein .4s 2.2s both}@keyframes latein{from{opacity:0;transform:translateY(8px)}}
+.spintext{display:flex;flex-direction:column;gap:14px;align-items:flex-start;text-align:left}.spintext h2{font:400 clamp(36px,5.4vw,70px)/1 var(--display);margin:0}.spintext p{margin:6px 0 0;font-size:20px}
+.wheels{list-style:none;margin:0;padding:12px;display:flex;flex-wrap:wrap;justify-content:center;gap:10px 14px;background:rgba(0,0,0,.2);border-radius:18px}
+.wheels li{width:84px;text-align:center;font-weight:700;font-size:15px}.wheels span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.wheels .full{color:var(--gold)}
+.wheels.many li{width:62px;font-size:13px}.wheels.many{gap:6px 10px;padding:8px}
+.rules{display:flex;gap:28px;align-items:center;justify-content:center;text-align:left;font-size:20px}.rules ol{margin:0;padding-left:1.3em;display:grid;gap:8px}
+.clock b,.clk b{font-variant-numeric:tabular-nums}.clock .hot{color:var(--gold)}.clock.paused{opacity:.6}
+.ptop .clk{background:rgba(0,0,0,.28);color:var(--cream);margin-left:auto}
+.askfam{background:rgba(0,0,0,.06);border-radius:14px;padding:12px 14px;margin:0 0 12px}.askfam p{margin:0 0 10px}
+.linkbtn.tiny{padding:4px 6px;min-height:32px;font-size:14px}
+@media (prefers-reduced-motion:reduce){.spin,.late{animation:none}}
