@@ -18,6 +18,28 @@ On the iPad, open the link in Safari, tap **Share**, then **Add to Home Screen**
 6. Tap **Start round**, then **Next question** after each answer. When the grumpy host interrupts, tap **Carry on**.
 7. After the winner is revealed, tap **Family league** to see the running table, then **Share and save the league** to send it to the family chat.
 
+## Two ways to play
+
+Choose under **How to play** in the lobby.
+
+- **Quiz rounds:** the standard game. Rounds of questions, faster answers score more, highest score wins.
+- **Beat the clock:** a board-game night against your grumpy host. A wheel picks one of six categories and everybody answers. A right answer wins a piece, and two pieces fill a colour. Fill all six, then get one final question right to win. If the 30, 45 or 60 minutes run out first, the host wins. The host will also try to steal your time and your pieces. **Pause the clock** is there for snack breaks.
+
+Both count towards the family league.
+
+## Questions from the family
+
+1. In the lobby, tap **Family questions**, then **Ask the family for questions**, and send the link to the group.
+2. Each person writes their questions on their own phone. They can add a photo.
+3. When that phone joins the game, its questions go to your iPad by themselves. The answers are hidden from you, so you can still play.
+4. Whoever wrote a question sits it out and gets points for it.
+
+People should write within a week of the quiz, on the phone they'll play on, because a phone can clear a website's memory after a week. Anyone who writes earlier, or isn't playing, can tap **Send to the host now** and send you the link privately. Copy it and paste it under **Family questions**. You can paste several at once.
+
+Family questions stay on the phones that wrote them and on your iPad. They're never put in the quiz's public files. A question link isn't locked, so someone determined could work out the answers from it.
+
+Each family question is used once before any repeat. A standard game uses up to 12 of them.
+
 ## Playing from different houses
 
 1. **You:** run the quiz on the iPad and leave it on the quiz page all evening. If the iPad switches to another app, the game pauses for everybody.
@@ -70,7 +92,7 @@ Each themed night has its own big round of questions, and leaves out the sport, 
 
 ## Questions
 
-There are 750, enough for 12 standard games a year (including the themed nights) without a repeat. Each game picks questions you haven't played first. Add your own under **Family questions** and **Photo round**.
+There are 750, enough for 12 standard games a year (including the themed nights) without a repeat. Each game picks questions you haven't played first. Shorter nights make them last longer: 3 questions per round uses about 30. Beat the clock uses about 15 to 30 a night.
 
 The buzzer round, teams, hidden prize, forfeits, voices and reactions all work as they do in the [Christmas quiz](../README.md).
 

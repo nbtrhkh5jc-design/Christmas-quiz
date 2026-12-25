@@ -243,6 +243,93 @@ function mediaBox(ask) {
   return { fill, want, get: id => have.get(id), put(m) { have.set(m.id, { src: okSrc(m.src), audio: typeof m.audio === "string" ? m.audio : "" }); if (have.size > 70) have.delete(have.keys().next().value); fill(); }, clear() { have.clear(); tries.clear(); } };
 }
 
+/* ---------- the wheel game: six colours, two pieces to fill each ---------- */
+const WEDGES = [["film", "Film and TV", "🎬", "#e0453a", ["film"]], ["music", "Music", "🎵", "#a04bd6", ["music", "tunes"]], ["food", "Food and drink", "🍕", "#ef8f1f", ["food"]], ["sport", "Sport and games", "⚽", "#1f9d58", ["sport"]], ["geo", "Around the world", "🌍", "#2f7de0", ["geo"]], ["general", "General knowledge", "💡", "#e2b400", ["general", "truefalse", "emoji"]]];
+const piecesOf = w => WEDGES.reduce((n, x) => n + ((w || {})[x[0]] || 0), 0);
+function wheelSvg(w, big, spin) {
+  const pt = (r, d) => { const a = (d - 90) * Math.PI / 180; return `${(50 + r * Math.cos(a)).toFixed(2)} ${(50 + r * Math.sin(a)).toFixed(2)}`; };
+  const sect = (r, i) => `M50 50L${pt(r, i * 60 - 30)}A${r} ${r} 0 0 1 ${pt(r, i * 60 + 30)}Z`;
+  const full = piecesOf(w), label = w ? `${full} of 12 pieces: ` + WEDGES.map(x => `${x[1]} ${w[x[0]] || 0} of 2`).join(", ") : "The category wheel";
+  return `<svg class="wheel ${big ? "big" : ""}" viewBox="0 0 100 100" role="img" aria-label="${label}"><circle cx="50" cy="50" r="49" fill="#fff6e6"/><g ${spin ? `class="spin" style="--to:${spin}deg"` : ""}>${WEDGES.map((x, i) => { const n = w ? w[x[0]] || 0 : 2; return `<path d="${sect(45, i)}" fill="${x[3]}" opacity="${n === 2 ? 1 : .16}"/>${n === 1 ? `<path d="${sect(31, i)}" fill="${x[3]}"/>` : ""}`; }).join("")}${WEDGES.map((x, i) => `<path d="M50 50L${pt(46, i * 60 + 30)}" stroke="#fff6e6" stroke-width="2.4"/>`).join("")}${big ? WEDGES.map((x, i) => { const p = pt(33, i * 60).split(" "); return `<text x="${p[0]}" y="${+p[1] + 4.5}" font-size="13" text-anchor="middle">${x[2]}</text>`; }).join("") : ""}</g><circle cx="50" cy="50" r="6" fill="#fff6e6"/></svg>`;
+}
+const clockText = ms => { const n = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`; };
+
+/* ---------- questions the family write themselves ----------
+   Written on someone's own phone and kept there until that phone joins a game, then handed to the
+   host over the game's encrypted link. They can also travel in a link. They never go in the public files. */
+const Fam = {
+  clean(x) {
+    if (!x || typeof x !== "object") return null; const t = (v, n) => String(v ?? "").replace(/\s+/g, " ").trim().slice(0, n);
+    const q = t(x.q, 140), a = [...new Set((Array.isArray(x.a) ? x.a : []).map(v => t(v, 60)).filter(Boolean))].slice(0, 4);
+    if (!q || a.length < 2) return null;
+    const out = { id: t(x.id, 16) || rid(8), q, a, c: 0, d: 1, by: t(x.by, 16) }, img = okSrc(x.img); if (img && img.length < 260000) out.img = img; return out;
+  },
+  // new questions wait in an inbox, so adding one can't disturb a game that's already running
+  take(list) {
+    const seen = store.get("qn-qids", []), inbox = store.get("qn-inbox", []); let n = 0;
+    for (const x of list.slice(0, 40).map(Fam.clean)) { if (!x || seen.includes(x.id) || inbox.length > 150) continue; inbox.push(x); seen.push(x.id); n++; }
+    if (n) { try { localStorage.setItem("qn-inbox", JSON.stringify(inbox)); } catch { return -1; } store.set("qn-qids", seen.slice(-400)); } return n;
+  },
+  merge() { // true if anything new arrived
+    const inbox = store.get("qn-inbox", []); if (!inbox.length) return false;
+    const add = (key, l) => { if (l.length) localStorage.setItem(key, JSON.stringify([...store.get(key, []), ...l])); };
+    store.del("qn-inbox");
+    try { add("qn-family", inbox.filter(x => !x.img)); add("qn-photos", inbox.filter(x => x.img)); } catch { store.set("qn-inbox", inbox.filter(x => !store.get("qn-family", []).some(y => y.id === x.id))); return false; } return true;
+  },
+  mine: () => store.get("qn-myqs", []),
+  pack(l) { const b = new TextEncoder().encode(JSON.stringify(l.map(x => [x.id, x.q, x.a, x.by]))); let t = ""; b.forEach(c => { t += String.fromCharCode(c); }); return btoa(t).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); },
+  // finds every question link in whatever was pasted, such as several copied messages
+  read(text) { const out = []; for (const m of String(text).matchAll(/#qs=([\w-]+)/g)) try { const b = Uint8Array.from(atob(m[1].replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0)); for (const [id, q, a, by] of JSON.parse(new TextDecoder().decode(b))) out.push({ id, q, a, by }); } catch {} return out; },
+  url: () => location.origin + location.pathname
+};
+async function shareText(btn, title, text, url) {
+  const done = t => { const o = btn.dataset.t || (btn.dataset.t = btn.textContent); btn.textContent = t; setTimeout(() => { btn.textContent = o; }, 2500); };
+  try { if (navigator.share) { await navigator.share({ title, text, url }); return done("Sent ✓"); } } catch (e) { if (e.name === "AbortError") return; }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); done("Copied ✓"); } catch { prompt("Copy this link:", url); }
+}
+// the form for writing a question; onSaved lets a phone that's already in a game hand it over at once
+let writer = null;
+function writeQuestion(name, onSaved) {
+  if (writer) writer.remove(); let img = "";
+  const box = writer = document.createElement("div"); box.className = "modal"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Send in a question");
+  box.innerHTML = `<div class="sheet"><div class="sheethead"><h2>Send in a question</h2><button type="button" class="btn small" id="wqx">Done</button></div>
+    <p>Write a question about the family, such as "Who fell in the pond?" You'll sit yours out on the night and get points for writing it.</p>
+    <form id="wqf" class="mform" autocomplete="off"><label for="wqn">Your name (the one you play with)</label><input type="text" id="wqn" maxlength="16" value="${esc(name || store.get("qn-name", ""))}">
+      <label for="wqq">Question</label><input type="text" id="wqq" maxlength="140" placeholder="e.g. Who got us lost on holiday?">
+      <label for="wq0">Right answer</label><input type="text" id="wq0" maxlength="60">
+      <label>Wrong answers (at least one)</label><input type="text" id="wq1" maxlength="60" placeholder="Wrong answer 1" aria-label="Wrong answer 1"><input type="text" id="wq2" maxlength="60" placeholder="Wrong answer 2 (optional)" aria-label="Wrong answer 2"><input type="text" id="wq3" maxlength="60" placeholder="Wrong answer 3 (optional)" aria-label="Wrong answer 3">
+      <label for="wqp">Add a photo (optional)</label><input type="file" id="wqp" accept="image/*"><div id="wqi" class="mprev"></div>
+      <p class="err" role="alert" id="wqe"></p><button type="submit" class="btn gold">Save my question</button></form><div id="wql"></div></div>`;
+  document.body.append(box);
+  const el = id => $("#" + id, box), err = t => { el("wqe").textContent = t; };
+  const list = () => {
+    const l = Fam.mine(), left = l.filter(x => !x.sent);
+    el("wql").innerHTML = l.length ? `<h3>Your questions</h3><ol class="mlist">${l.map((x, i) => `<li>${x.img ? `<img src="${x.img}" alt="">` : ""}<span><b>${esc(x.q)}</b><br><small>${x.sent ? "The host has it ✓" : "Saved on this phone"}</small></span>${x.sent ? "" : `<button type="button" class="btn ghost small" data-wd="${i}">Remove</button>`}</li>`).join("")}</ol>
+      ${left.length ? `<p><b>Nothing else to do.</b> When you join the quiz on this phone, ${left.length > 1 ? "they go" : "it goes"} to the host by ${left.length > 1 ? "themselves" : "itself"}, with the answer${left.length > 1 ? "s" : ""} hidden.</p>${left.some(x => !x.img) ? `<p class="muted-text">Quiz more than a week away, or not playing? Send ${left.length > 1 ? "them" : "it"} to the host now instead. Send it privately, not to the group.${left.some(x => x.img) ? " Photo questions can't go this way." : ""}</p><button type="button" class="btn small" id="wqs">Send to the host now</button>` : ""}` : ""}` : "";
+    box.querySelectorAll("[data-wd]").forEach(b => b.onclick = () => { const m = Fam.mine(); m.splice(+b.dataset.wd, 1); store.set("qn-myqs", m); list(); });
+    if (el("wqs")) el("wqs").onclick = e => shareText(e.currentTarget, "Quiz questions", "My questions for quiz night. Host only, no peeking!", `${Fam.url()}#qs=${Fam.pack(left.filter(x => !x.img))}`);
+  };
+  box.redraw = list; el("wqx").onclick = () => { box.remove(); writer = null; };
+  el("wqp").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { img = await shrinkPhoto(f, 640); el("wqi").innerHTML = `<img src="${img}" alt="">`; } catch (x) { err(x.message); } };
+  el("wqf").onsubmit = e => {
+    e.preventDefault(); const v = id => el(id).value.trim(), by = v("wqn");
+    if (!by) return err("Pop your name in first."); if (!v("wqq")) return err("Type a question."); if (!v("wq0") || !(v("wq1") || v("wq2") || v("wq3"))) return err("Add the right answer and at least one wrong answer.");
+    const x = Fam.clean({ id: rid(8), q: v("wqq"), a: [v("wq0"), v("wq1"), v("wq2"), v("wq3")], by, img }); if (!x) return err("The wrong answer needs to be different from the right one.");
+    try { localStorage.setItem("qn-myqs", JSON.stringify([...Fam.mine(), x])); } catch { return err("This phone is out of space. Try it without the photo."); }
+    if (!store.get("qn-name", "")) store.set("qn-name", by);
+    for (const id of ["wqq", "wq0", "wq1", "wq2", "wq3", "wqp"]) el(id).value = ""; img = ""; el("wqi").innerHTML = ""; err(""); Sound.play("right"); list(); if (onSaved) onSaved(); el("wql").scrollIntoView({ block: "nearest" });
+  };
+  list();
+}
+// opened from a question link: add them to this device, if it's the one that hosts
+function questionsPage() {
+  const l = Fam.read(location.hash).map(Fam.clean).filter(Boolean); mode = null; document.body.className = ""; if (!l.length) return home("That question link doesn't look right. Ask for it to be sent again.");
+  const by = [...new Set(l.map(x => x.by).filter(Boolean))].join(" and "), leave = () => { history.replaceState(null, "", location.pathname); home(); };
+  app.innerHTML = `<section class="screen lgpage"><h1 class="logo">${count(l.length, "question")}${by ? ` from ${esc(by)}` : ""}</h1><div class="card"><h2>For the host only</h2><p>Is this the browser you host the quiz in? Tap to add ${l.length > 1 ? "them" : "it"}. The answer stays hidden, so you can still play.</p><button class="btn gold wide" id="qadd">Add to my quiz</button><p id="qmsg" role="status"></p><p class="muted-text">If you host from a Home Screen icon, copy the link instead. Then open the quiz from the icon, tap Family questions and paste it there.</p><button class="btn small" id="qcopy">Copy the link</button></div><button class="btn ghost" id="lghome">Go to the quiz</button></section>`;
+  $("#qadd").onclick = () => { const n = Fam.take(l); if (n > 0) Fam.merge(); $("#qmsg").textContent = n > 0 ? `Added ${count(n, "question")} ✓` : n < 0 ? "This device is out of space." : "You've already added these."; $("#qadd").disabled = true; };
+  $("#qcopy").onclick = async e => { const u = location.href; try { await navigator.clipboard.writeText(u); e.target.textContent = "Copied ✓"; } catch { prompt("Copy this link:", u); } }; $("#lghome").onclick = leave;
+}
+
 let mode = null; // "host" | "player" | "watch"
 let banner = null;
 function showBanner(t) { if (!banner) { banner = document.createElement("div"); banner.className = "banner"; banner.setAttribute("role", "status"); document.body.append(banner); } banner.textContent = t; banner.hidden = !t; }
@@ -270,8 +357,9 @@ function home(err = "") {
       <button class="linkbtn" type="submit" id="watchbtn">Or use this TV, laptop or tablet as a watch-only screen</button>
     </form>
     <p class="muted-text">Running the quiz on a TV, laptop or iPad?</p>
-    <div class="row"><button class="btn ghost" id="hostbtn" type="button">Host a game on this screen</button>${hasLeague() ? `<button class="btn ghost" id="lgbtn" type="button">🏆 Family league</button>` : ""}</div>
+    <div class="row"><button class="btn ghost" id="hostbtn" type="button">Host a game on this screen</button>${hasLeague() ? `<button class="btn ghost" id="lgbtn" type="button">🏆 Family league</button>` : ""}<button class="btn ghost" id="askbtn" type="button">✍️ Send in a question</button></div>
   </section>`;
+  $("#askbtn").onclick = () => writeQuestion();
   $("#joinform").addEventListener("submit", e => {
     e.preventDefault();
     const c = $("#code").value.toUpperCase().replace(/[^A-Z]/g, ""), n = $("#name").value.trim().replace(/\s+/g, " ");
@@ -309,15 +397,15 @@ function leaguePage(d) {
    HOST
    ===================================================================== */
 /* ----- the host's own questions and photos (kept on the host device only) ----- */
-const CUSTOM = { family: { key: "qn-family", title: "Family questions", blurb: "Questions written by your host!" }, photos: { key: "qn-photos", title: "Photo round", blurb: "Who, what or where is this?" } };
+const CUSTOM = { family: { key: "qn-family", title: "Family questions", blurb: "Questions written by your own family!" }, photos: { key: "qn-photos", title: "Photo round", blurb: "Who, what or where is this?" } };
 function loadCustom() {
   for (const id of Object.keys(CUSTOM)) { const i = ROUNDS.findIndex(r => r.id === id); if (i >= 0) ROUNDS.splice(i, 1); }
   for (const [id, c] of Object.entries(CUSTOM)) { const qs = store.get(c.key, []); if (qs.length) ROUNDS.push({ id, custom: true, title: c.title, blurb: c.blurb, questions: qs }); }
 }
-function shrinkPhoto(file) {
+function shrinkPhoto(file, m = 760) {
   return new Promise((ok, bad) => {
     const url = URL.createObjectURL(file), img = new Image();
-    img.onload = () => { const m = 760, k = Math.min(1, m / Math.max(img.width, img.height)); const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL("image/jpeg", .72)); };
+    img.onload = () => { const k = Math.min(1, m / Math.max(img.width, img.height)); const c = document.createElement("canvas"); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); URL.revokeObjectURL(url); ok(c.toDataURL("image/jpeg", .72)); };
     img.onerror = () => { URL.revokeObjectURL(url); bad(new Error("That file isn't a photo we can open.")); };
     img.src = url;
   });
@@ -333,6 +421,7 @@ const Host = (() => {
   const conns = new Map(); // pid -> DataConnection
   const seenChips = new Set();
 
+  const wheel = () => g.mode === "wheel", fmt = p => wheel() ? `${piecesOf(p.w)}/12` : p.score;
   const save = () => { if (g) store.set("qn-host", { ...g, savedAt: Date.now() }); };
   const players = () => Object.values(g.players).filter(p => !p.gone);
   const online = () => players().filter(p => conns.has(p.pid));
@@ -351,18 +440,18 @@ const Host = (() => {
   function speak(text, delay = 0) { g.line = text; if (delay) setTimeout(() => FB.say(text), delay); else FB.say(text); }
 
   function newGame(code) {
-    loadCustom();
-    return { code, phase: "lobby", players: {}, theme: TH().id, star: "", league: true, rounds: ticked(TH().id), secs: 20, perRound: 5, frosty: true, teams: false, drinks: false, photos: true, party: { vote: true, guess: true, who: true }, deck: [], idx: -1, qStart: 0, answers: {}, prevRanks: {}, mod: {}, cur: {}, event: null, lastEvent: "", sinceEvent: 0, line: "" };
+    Fam.merge(); loadCustom();
+    return { code, phase: "lobby", players: {}, theme: TH().id, star: "", mode: "quiz", clock: 45, league: true, rounds: ticked(TH().id), secs: 20, perRound: 5, frosty: true, teams: false, drinks: false, photos: true, party: { vote: true, guess: true, who: true }, deck: [], idx: -1, qStart: 0, answers: {}, prevRanks: {}, mod: {}, cur: {}, event: null, lastEvent: "", sinceEvent: 0, line: "" };
   }
   function makeDeck() {
     const deck = [], played = store.get("qn-played", {});
     const shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
     ROUNDS.forEach((r, ri) => {
       if (!g.rounds.includes(r.id)) return;
-      if (r.custom) { r.questions.forEach((q, qi) => deck.push({ ri, qi, perm: shuffle(q.a.map((_, k) => k)) })); return; }
       // Fresh questions come first, then the ones played longest ago. Each pick comes from the
       // difficulty with the biggest share still unplayed, so every game gets a similar mix.
       const at = qi => played[qkey(r.questions[qi])] || 0, chosen = [];
+      if (r.custom) { shuffle(r.questions.map((_, qi) => qi)).sort((a, b) => at(a) - at(b)).slice(0, sizeOf(r)).forEach(qi => deck.push({ ri, qi, perm: shuffle(r.questions[qi].a.map((_, k) => k)) })); return; }
       const pools = [1, 2, 3].map(d => { const all = shuffle(r.questions.map((_, qi) => qi)).filter(qi => r.questions[qi].d === d).sort((a, b) => at(a) - at(b)); return { all, size: all.length }; });
       while (chosen.length < sizeOf(r)) {
         const live = shuffle(pools.filter(p => p.all.length)), share = p => p.all.filter(qi => !at(qi)).length / p.size;
@@ -375,7 +464,7 @@ const Host = (() => {
     return deck;
   }
   const qkey = League.qkey;
-  const sizeOf = r => { const n = r.questions.length; return r.custom || g.perRound === 99 ? n : Math.min(n, r.cap || n, g.perRound * (r.big ? 2 : 1)); };
+  const sizeOf = r => { const n = r.questions.length; if (r.custom) { const p = store.get("qn-played", {}), fresh = r.questions.filter(q => !p[qkey(q)]).length; return Math.min(fresh || n, Math.max(12, g.perRound === 99 ? n : g.perRound * 2)); } return g.perRound === 99 ? n : Math.min(n, r.cap || n, g.perRound * (r.big ? 2 : 1)); };
   function freshCount() { const played = store.get("qn-played", {}); return ROUNDS.filter(r => g.rounds.includes(r.id)).reduce((n, r) => n + r.questions.filter(q => !played[qkey(q)]).length, 0); }
   function markPlayed(q) { const p = store.get("qn-played", {}); p[qkey(q)] = Date.now(); store.set("qn-played", p); }
 
@@ -383,9 +472,9 @@ const Host = (() => {
     mode = "host"; document.body.className = "host"; loadCustom(); Sound.echo = echo; FB.echo = echo;
     const saved = store.get("qn-host", null);
     if (!resume && saved && !["lobby", "final", "league"].includes(saved.phase) && Date.now() - saved.savedAt < 6 * 3600e3) {
-      app.innerHTML = `<section class="screen"><h1 class="logo">Welcome back</h1><p class="lead">You have a game in progress with code <b>${esc(saved.code)}</b> (question ${saved.idx + 1} of ${saved.deck.length}).</p>
+      app.innerHTML = `<section class="screen"><h1 class="logo">Welcome back</h1><p class="lead">You have a game in progress with code <b>${esc(saved.code)}</b> (${saved.mode === "wheel" ? `turn ${saved.idx + 1}` : `question ${saved.idx + 1} of ${saved.deck.length}`}).</p>
         <div class="row"><button class="btn gold" id="res">Carry on with that game</button><button class="btn ghost" id="fresh">Start a new game</button></div></section>`;
-      $("#res").onclick = () => { g = saved; applyTheme(g.theme); if (g.phase === "question") g.phase = "reveal"; connect(g.code, 0); };
+      $("#res").onclick = () => { g = saved; if (g.endAt && !g.pausedAt) g.endAt += Date.now() - g.savedAt; applyTheme(g.theme); if (g.phase === "question") g.phase = "reveal"; connect(g.code, 0); };
       $("#fresh").onclick = () => { store.del("qn-host"); start(true); };
       return;
     }
@@ -429,6 +518,7 @@ const Host = (() => {
     else if (m.t === "react") onReact(pid, m);
     else if (m.t === "pic") onPic(pid, m);
     else if (m.t === "say") onSay(pid, m);
+    else if (m.t === "fam") onFam(pid, m);
     else if (m.t === "buzz") onBuzz(pid);
     else if (g.phase === "event" && g.event) onEventMsg(pid, m);
   }
@@ -479,9 +569,10 @@ const Host = (() => {
     if (g.prizeShown && g.phase === "final" && !prizeClosed) box.insertAdjacentHTML("beforeend", `<div class="prizeover"><div class="prizebox"><div class="pt">🎁 There's a hidden prize! The host has the secret.</div></div></div>`);
     const pop = popping ? popping.cloneNode(true) : null; if (pop) { pop.querySelectorAll("button").forEach(x => x.remove()); box.append(pop); }
     box.querySelectorAll("[data-mid]").forEach(x => x.removeAttribute("src"));
-    const html = box.innerHTML, k = g.phase + g.idx + html.replace(/stroke-dashoffset:[^;"]*/g, "").replace(/(id="rn">)\d*/, "$1");
+    const html = box.innerHTML, k = g.phase + g.idx + html.replace(/stroke-dashoffset:[^;"]*/g, "").replace(/(id="rn">)\d*/, "$1").replace(/(id="wclock"[^>]*>)[^<]*/, "$1");
     if (k === lastView) return; lastView = k;
     const q = g.phase === "question" && item(g.idx), m = { t: "view", th: g.theme, phase: g.phase, html, limit: q ? limitFor(q.q) : 0, left: q ? limitFor(q.q) - (Date.now() - g.qStart) : 0 };
+    if (wheel() && g.endAt) m.clock = { left: clockLeft(), off: !!g.pausedAt };
     for (const c of watchers.values()) send(c, m);
   }
   const viewSoon = () => { if (!viewT && watchers.size) viewT = setTimeout(view, 300); };
@@ -563,6 +654,17 @@ const Host = (() => {
     if (g.phase !== "question" || !g.buzz || g.buzz.by || g.buzz.locked.includes(pid) || !item(g.idx).buzz) return;
     g.buzz.by = pid; clearTimeout(qTimer); Sound.play("buzz"); commit();
   }
+  const famN = {};
+  function onFam(pid, m) {
+    const x = Fam.clean({ ...m.q, by: g.players[pid].name }); if (!x) return; if ((famN[pid] = (famN[pid] || 0) + 1) > 20) return;
+    const n = Fam.take([x]); if (n < 0) return; send(conns.get(pid), { t: "famok", id: x.id });
+    if (n) { Sound.play("pop"); if (g.phase === "lobby") { gather(); render(); } const t = `${x.by} sent in a question`; showBanner(t); setTimeout(() => { if (banner && banner.textContent === t) showBanner(""); }, 3500); }
+  }
+  // bring waiting questions into the lobby's rounds
+  function gather() {
+    if (!Fam.merge()) return; const had = id => ROUNDS.some(r => r.id === id), a = had("family"), b = had("photos"); loadCustom();
+    if (!a && had("family")) g.rounds.push("family"); if (!b && had("photos")) g.rounds.push("photos"); save();
+  }
   function onSay(pid, m) { if (g.phase === "question" && g.buzz && g.buzz.by === pid) { g.buzz.said = String(m.v || "").slice(0, 60); commit(); } }
   function judge(right) {
     const b = g.buzz, pid = b && b.by; if (!pid) return;
@@ -637,7 +739,7 @@ const Host = (() => {
       ev = { type: "photo", kind: type, title: FB.TITLES[key], challenge: FB.pick({ photo: FB.PHOTOS, draw: FB.DRAWINGS, voice: PARTY.voices }[type]), stage: "snap", subs: {}, votes: {} };
       ev.text = FB.fill(FB.pick(FB.L[key]), { challenge: ev.challenge });
     } else if (kind === "guess") {
-      ev = { type: "guess", title: "Draw and guess!", turn: 0, turns: Math.min(3, on.length), done: {}, text: FB.pick(FB.L.guess) }; newTurn(ev);
+      ev = { type: "guess", title: "Draw and guess!", turn: 0, turns: Math.min(wheel() ? 1 : 3, on.length), done: {}, text: FB.pick(FB.L.guess) }; newTurn(ev);
     } else ev = { type: "who", title: "Who said that?", stage: "write", prompt: unused("qn-prompts", PARTY.prompts), ans: {}, votes: {}, k: 0, text: FB.pick(FB.L.who) };
     ev.party = true; g.event = ev; g.phase = "event"; Sound.play("crackle"); const ms = g.frosty ? FB.staticBurst() : 0; echo("static", 1); commit(); if (g.frosty) speak(ev.text, ms); g.line = ""; return true;
   }
@@ -647,7 +749,7 @@ const Host = (() => {
     if (e.type === "guess") { if (e.stage === "draw") return endTurn(); if (e.turn + 1 < e.turns) { e.turn++; newTurn(e); Sound.play("start"); return commit(); } }
     if (e.type === "who") {
       if (e.stage === "write") {
-        e.order = Object.keys(e.ans).filter(p => g.players[p]).sort(() => Math.random() - .5).slice(0, 6);
+        e.order = Object.keys(e.ans).filter(p => g.players[p]).sort(() => Math.random() - .5).slice(0, wheel() ? 3 : 6);
         if (e.order.length > 1) { e.stage = "guess"; e.votes = {}; Sound.play("reveal"); return commit(); }
       } else if (e.stage === "guess") return showAuthor();
       else if (e.k + 1 < e.order.length) { e.k++; e.votes = {}; e.stage = "guess"; Sound.play("start"); return commit(); }
@@ -730,12 +832,13 @@ const Host = (() => {
   function sendState(pid) { const c = conns.get(pid); if (c) send(c, stateFor(pid)); }
   function broadcast() { for (const pid of conns.keys()) sendState(pid); }
   function farFor(pid) {
-    const f = {}, rows = () => ranked().slice(0, 20).map(p => [p.name, p.score]);
+    const f = {}, rows = () => ranked().slice(0, 20).map(p => [p.name, fmt(p)]);
+    if (g.phase === "spin") f.board = rows();
     f.line = g.frosty && g.phase === "event" && g.event ? g.event.text : g.line || "";
     if (g.phase === "lobby") f.names = players().map(p => p.name);
     if (g.phase === "reveal") {
       const it = item(g.idx); f.fact = it.q.fact || ""; f.board = rows(); f.line = g.frosty ? g.quip || "" : "";
-      f.right = players().filter(p => g.answers[p.pid]?.ok).sort((a, b) => g.answers[a.pid].ms - g.answers[b.pid].ms).map(p => [p.name, g.answers[p.pid].frozen ? "frozen" : "+" + g.answers[p.pid].pts]);
+      f.right = players().filter(p => g.answers[p.pid]?.ok).sort((a, b) => g.answers[a.pid].ms - g.answers[b.pid].ms).map(p => [p.name, g.answers[p.pid].frozen ? "frozen" : wheel() ? (g.answers[p.pid].pts >= 1000 ? "+1 piece" : "✓") : "+" + g.answers[p.pid].pts]);
       if (it.num) f.right = Object.entries(g.answers).sort((a, b) => a[1].place - b[1].place).slice(0, 8).map(([x, a]) => [g.players[x]?.name, `said ${a.value}`]);
     }
     if (g.phase === "standings" && g.stand) f.board = g.stand.rows.map(x => [x.name, x.score, x.gain > 0 ? "+" + x.gain : ""]);
@@ -758,7 +861,7 @@ const Host = (() => {
         if (it.buzz) { s.q.limit = limitFor(it.q); s.q.remaining = Math.max(0, s.q.limit - (Date.now() - g.qStart)); }
         if (p.young && it.answers.length === 4) { const w = [0, 1, 2, 3].filter(i => i !== it.correct); s.q.cut = w[(g.idx + p.joined) % 3]; }
         if (p.far) { if (it.q.img) s.q.mid = "q" + g.idx; if (it.q.type === "music") s.q.tune = it.q.tune; }
-        const a = g.answers[pid]; if (a) s.my = { choice: a.choice, value: a.value };
+        const a = g.answers[pid]; if (a) s.my = { choice: a.choice, value: a.value }; if (a && a.author) s.q.mine = true; if (it.q.by) s.q.by = it.q.by;
         s.mod = { double: !!g.cur.double, quick: !!g.cur.quick, frozen: g.cur.frozen === pid, wager: (g.cur.wager || {})[pid] || 0 };
       }
       if (g.phase === "event" && g.event) {
@@ -779,27 +882,104 @@ const Host = (() => {
         if (e.type === "taprace") { s.event.startsIn = e.start - Date.now(); s.event.dur = e.dur; s.event.done = !!e.done; s.event.prize = (e.prizes || {})[pid] || 0; }
         if (e.type === "gamble") s.event.myWager = e.wagers[pid] ?? null;
       }
-      if (g.phase === "reveal") { const a = g.answers[pid]; s.correct = it.correct; s.correctText = it.num ? String(it.q.n) : it.buzz ? it.q.answer : it.answers[it.correct]; s.my = a ? { choice: a.choice, value: a.value, ok: a.ok, pts: a.pts, frozen: a.frozen, place: a.place || 0 } : null; s.streak = p.streak; s.wagerRes = (g.wagerRes || {})[pid] || 0; }
+      if (g.phase === "reveal") { const a = g.answers[pid]; s.correct = it.correct; s.correctText = it.num ? String(it.q.n) : it.buzz ? it.q.answer : it.answers[it.correct]; s.my = a ? { choice: a.choice, value: a.value, ok: a.ok, pts: a.pts, frozen: a.frozen, place: a.place || 0, author: !!a.author } : null; s.streak = p.streak; s.wagerRes = (g.wagerRes || {})[pid] || 0; }
     }
     if (g.phase === "forfeit") { const f = (g.forfeit || []).find(x => x.pid === pid); s.forfeit = f ? { sips: f.sips, give: f.give, why: f.why } : null; s.kid = !!p.kid; }
     if (g.phase === "standings" && g.stand) { const x = g.stand.rows.find(r => r.pid === pid); s.stand = { title: g.stand.title, num: g.stand.num, gain: x ? x.gain : 0, mv: x ? x.mv : 0, star: !!(x && x.star), leader: g.stand.rows[0]?.name || "" }; }
     if (g.phase === "final") s.prize = !!g.prizeShown && rank === 1;
     if (g.phase === "final" || g.phase === "intro") s.star = g.theme === "birthday" ? g.star : "";
     if (g.phase === "league") { const rows = League.tableWithMoves(League.load()), x = rows.find(r => r.name.toLowerCase() === p.name.toLowerCase()); s.lg = { pos: x ? x.pos : 0, of: rows.length, pts: x ? x.pts : 0, gain: x ? x.gain : 0, leader: rows[0]?.name || "" }; }
+    if (wheel() && g.phase !== "lobby") { const c = catOf(g.cat); s.wheel = { w: p.w || {}, turn: g.idx + 1, cat: [c[1], c[2], c[3]], news: g.news || "", finals: g.finalists.map(x => g.players[x]?.name).filter(Boolean), me: g.finalists.includes(pid), won: g.won === pid, winner: g.players[g.won]?.name || "", mins: g.clock, host: FB.me.short, baron: !!g.baron }; s.clock = { left: clockLeft(), off: !!g.pausedAt || !g.endAt }; if (s.q) s.q.of = 0; if (s.round) s.round.title = c[1]; }
     if (p.far) s.far = farFor(pid);
     s.young = !!p.young;
     if (g.phase === "awards") s.awards = (g.awards || []).filter(a => a.pid === pid).map(a => a.title);
-    if (g.phase === "final") { s.top = rk.slice(0, 3).map(x => ({ name: x.name, score: x.score })); if (g.teams) { const ts = teamScores(); s.teamWin = ts[0].avg === ts[1].avg ? "draw" : ts[0].avg > ts[1].avg ? TH().teams[0] : TH().teams[1]; } }
+    if (g.phase === "final") { s.top = rk.slice(0, 3).map(x => ({ name: x.name, score: fmt(x) })); if (g.teams) { const ts = teamScores(); s.teamWin = ts[0].avg === ts[1].avg ? "draw" : ts[0].avg > ts[1].avg ? TH().teams[0] : TH().teams[1]; } }
     return s;
+  }
+
+  /* ----- the wheel game: fill six colours before the host's clock runs out ----- */
+  const tally = p => { p.score = piecesOf(p.w) * 1000 + Math.min(p.sp || 0, 900); };
+  const clockLeft = () => g.endAt ? g.endAt - (g.pausedAt || Date.now()) : g.clock * 60000;
+  const catOf = id => WEDGES.find(x => x[0] === id) || ["wild", g.wildTitle || "Family special", "⭐", "#fff6e6", []];
+  function addPiece(p) { const open = WEDGES.filter(x => (p.w[x[0]] || 0) < 2); if (!open.length) return false; const k = FB.pick(open)[0]; p.w[k] = (p.w[k] || 0) + 1; return true; }
+  function losePiece(p) { const has = WEDGES.filter(x => p.w[x[0]]); if (!has.length) return false; p.w[FB.pick(has)[0]]--; return true; }
+  // events and party games score points as usual; here that turns into pieces won and lost
+  function settle() {
+    const up = [], down = [], ch = players().map(p => { p.w = p.w || {}; const was = p.score; tally(p); return [p, was - p.score]; }), top = Math.max(0, ...ch.map(x => x[1]));
+    for (const [p, d] of ch) { if (top >= 100 && d === top && addPiece(p)) up.push(p.name); if (d < 0 && losePiece(p)) down.push(p.name); tally(p); }
+    const list = l => l.length > 3 ? `${l.length} players` : l.join(" and ");
+    g.news = [up.length ? `${list(up)} won a piece!` : "", down.length ? `${list(down)} lost a piece!` : ""].filter(Boolean).join(" ");
+  }
+  function pickTurn() {
+    const played = store.get("qn-played", {}), used = new Set(g.deck.map(d => d.ri + ":" + d.qi)), turn = g.deck.length;
+    const from = ids => ROUNDS.flatMap((r, ri) => ids.includes(r.id) ? r.questions.map((q, qi) => ({ ri, qi, q, at: played[qkey(q)] || 0 })).filter(x => !used.has(ri + ":" + x.qi)) : []);
+    let cat = "", pool = [];
+    if (turn % 4 === 3 && !g.finalists.length) { pool = from(["family", "photos"]).filter(x => !x.at); g.wildTitle = "Family special"; if (!pool.length) { const t = ROUNDS.find(r => r.theme && r.theme === g.theme); if (t) { pool = from([t.id]); g.wildTitle = t.title; } } if (pool.length) cat = "wild"; }
+    if (!cat) { const c = FB.pick(WEDGES.filter(x => x[0] !== g.cat)); cat = c[0]; pool = from(c[4]); if (!pool.length) { g.deck = g.deck.slice(-1); return pickTurn(); } }
+    const want = g.finalists.length ? 3 : turn < 6 ? 1 : turn < 16 ? 2 : FB.pick([1, 2, 3]), old = Math.min(...pool.map(x => x.at)); pool = pool.filter(x => x.at === old || !x.at);
+    const x = FB.pick(pool.some(y => y.q.d === want) ? pool.filter(y => y.q.d === want) : pool), n = x.q.type === "tf" ? 2 : x.q.a.length;
+    const perm = [...Array(n).keys()]; if (x.q.type !== "tf") perm.sort(() => Math.random() - .5);
+    g.cat = cat; g.deck.push({ ri: x.ri, qi: x.qi, perm }); g.idx = g.deck.length - 1;
+  }
+  function goSpin() {
+    if (g.phase === "event" && g.event && g.event.winners) for (const pid of g.event.winners) if (g.players[pid]) g.players[pid].score += 250;
+    clearInterval(liveTimer); FB.hush(); g.event = null; settle();
+    if (!g.endAt) g.endAt = Date.now() + g.clock * 60000;
+    if (clockLeft() <= 0) { g.baron = true; return endGame(); }
+    g.finalists = players().filter(p => piecesOf(p.w) === 12).map(p => p.pid);
+    pickTurn(); g.phase = "spin"; g.spinAt = Date.now(); Sound.play("jingle");
+    const f = g.finalists.map(x => g.players[x].name), who = f.length > 2 ? `${f.length} of you` : f.join(" and ");
+    g.line = f.length ? FB.fill(FB.pick(PARTY.wheel.final), { name: who }) : g.idx && g.frosty && Math.random() < .5 ? FB.fill(FB.pick(PARTY.wheel.spin), names()) : "";
+    commit(); if (g.frosty && g.line) speak(g.line, 700);
+  }
+  function wheelNext() {
+    if (g.won) return endGame(); if (clockLeft() <= 0 || players().some(p => piecesOf(p.w) === 12)) return goSpin();
+    const n = g.deck.length;
+    if (n % 7 === 0 && g.todo.length && goParty(g.todo[0])) { g.todo.shift(); return; }
+    if (g.frosty && g.sinceEvent >= 3 && Math.random() < .55) {
+      makeEvent(); g.phase = "event"; Sound.play("crackle"); const ms = FB.staticBurst(); echo("static", 1);
+      if (g.event.type === "taprace") g.event.start = Date.now() + ms + 6500; commit(); speak(g.event.text, ms); return;
+    }
+    return goSpin();
+  }
+  function wheelReveal(before) {
+    const best = [];
+    for (const p of players()) {
+      const a = g.answers[p.pid]; p.w = p.w || {};
+      if (a && a.ok && !a.frozen) { p.sp = (p.sp || 0) + Math.round(a.pts / (g.cur.double ? 100 : 50)); if (g.cat === "wild") addPiece(p); else p.w[g.cat] = Math.min(2, (p.w[g.cat] || 0) + (g.cur.double ? 2 : 1)); if (g.finalists.includes(p.pid)) best.push([a.ms, p]); }
+      tally(p); if (a) a.pts = a.ok && !a.frozen ? p.score - before[p.pid] : 0;
+    }
+    if (best.length) { const p = best.sort((a, b) => a[0] - b[0])[0][1]; g.won = p.pid; p.score = Math.max(...players().map(x => x.score)) + 1000; }
+  }
+  function pauseClock() { if (g.pausedAt) { g.endAt += Date.now() - g.pausedAt; g.pausedAt = 0; } else g.pausedAt = Date.now(); commit(); }
+  setInterval(() => {
+    if (!g || !wheel() || !g.endAt || ["lobby", "awards", "final", "league"].includes(g.phase)) return;
+    const left = clockLeft(), el = $("#wclock"), t = clockText(left); if (el && el.textContent !== t) { el.textContent = t; el.classList.toggle("hot", left < 300000); }
+    if (g.pausedAt) return; if (left <= 0 && g.phase === "spin") { g.baron = true; return endGame(); }
+    for (const m of [30, 15, 5, 1]) if (left < m * 60000 && left > m * 60000 - 20000 && m < g.clock && !g.marks[m] && ["spin", "reveal"].includes(g.phase)) { g.marks[m] = 1; Sound.play("crackle"); if (g.frosty) FB.say(FB.fill(FB.pick(PARTY.wheel.clock), { n: m === 1 ? "One minute" : `${m} minutes` })); }
+  }, 1000);
+  function rSpin() {
+    const c = catOf(g.cat), i = WEDGES.indexOf(c), fresh = Date.now() - g.spinAt < 2600, rk = ranked(), f = g.finalists.map(x => g.players[x]?.name).filter(Boolean);
+    app.innerHTML = `<div class="stage">${topbar(`<span class="pill">Turn ${g.idx + 1}</span>`)}
+      <div class="spinrow"><div class="spinbox"><div class="pin" aria-hidden="true">▼</div>${wheelSvg(null, true, i < 0 ? 720 : 1080 - i * 60).replace('class="spin"', fresh ? 'class="spin"' : 'class="spin done"')}</div>
+        <div class="spintext"><div class="${fresh ? "late" : ""}">${f.length ? `<div class="kicker">Final question for ${esc(f.length > 3 ? f.length + " players" : f.join(" and "))}</div>` : ""}<h2><span aria-hidden="true">${c[2]}</span> ${esc(c[1])}</h2><p>${f.length ? "Get this right with a full wheel and you win the game." : g.cat === "wild" ? "Get it right for a piece of any colour." : "Get it right for a piece of this colour. Two pieces fill it."}</p></div>${g.news ? `<div class="fact">${esc(g.news)}</div>` : ""}${g.line ? `<div class="fbline small">${FB.svg("live mini")}<div class="bubble">${esc(g.line)}</div></div>` : ""}</div></div>
+      <ol class="wheels ${rk.length > 10 ? "many" : ""}">${rk.map(p => `<li class="${g.finalists.includes(p.pid) ? "full" : ""}">${wheelSvg(p.w || {})}<span>${esc(p.name)}</span></li>`).join("")}</ol>
+      <div class="controls"><button class="btn ghost small" id="pause">${g.pausedAt ? "Start the clock again" : "Pause the clock"}</button><button class="btn gold" id="go">Ask the question</button></div></div>`;
+    $("#go").onclick = next; $("#go").focus(); $("#pause").onclick = pauseClock;
+  }
+  function rWheelIntro() {
+    app.innerHTML = `<div class="stage">${topbar()}<div class="intro"><h2>Beat the clock</h2><div class="rules">${wheelSvg({ film: 2, music: 1, food: 2, geo: 1 }, true)}<ol><li>The wheel picks a category and everybody answers.</li><li>Get it right to win a piece. Two pieces fill a colour.</li><li>Fill all six, then get one final question right to win.</li><li>If the ${g.clock} minutes run out first, <b>${esc(FB.me.short)} wins</b>.</li></ol></div>${g.line ? `<div class="fbline">${FB.svg("live")}<div class="bubble">${esc(g.line)}</div></div>` : ""}<button class="btn gold" id="go">Start the clock</button></div></div>`;
+    $("#go").onclick = next; $("#go").focus();
   }
 
   /* ----- flow ----- */
   function begin() {
     g.rounds = ROUNDS.filter(r => g.rounds.includes(r.id)).map(r => r.id);
     if (!g.rounds.length) return;
-    FB.unlock();
-    g.deck = makeDeck(); g.idx = 0; g.prevRanks = {}; g.standRanks = {}; g.stand = null; g.prizeShown = false; g.mod = {}; g.cur = {}; g.sinceEvent = 0; g.lastEvent = ""; g.event = null;
-    for (const p of Object.values(g.players)) { p.score = 0; p.streak = 0; p.st = null; }
+    FB.unlock(); g.won = ""; g.baron = false; g.endAt = 0; g.pausedAt = 0; g.marks = {}; g.finalists = []; g.cat = ""; g.news = ""; g.todo = Object.keys(g.party).filter(k => g.party[k]).sort(() => Math.random() - .5);
+    if (wheel()) g.rounds = [...WEDGES.flatMap(x => x[4]), "family", "photos"];
+    g.deck = wheel() ? [] : makeDeck(); g.idx = wheel() ? -1 : 0; g.prevRanks = {}; g.standRanks = {}; g.stand = null; g.prizeShown = false; g.mod = {}; g.cur = {}; g.sinceEvent = 0; g.lastEvent = ""; g.event = null;
+    for (const p of Object.values(g.players)) { p.score = 0; p.streak = 0; p.st = null; p.w = {}; p.sp = 0; }
     g.awards = null; g.roundStart = {}; g.lastWrong = [];
     g.recorded = false; planParty(); clearPics(); g.phase = "intro"; Sound.play("jingle");
     if (g.theme === "birthday" && g.star) setTimeout(() => { if (g.phase === "intro" && g.idx === 0) Sound.tune(TUNES.birthday); }, g.frosty ? 11000 : 800);
@@ -809,13 +989,14 @@ const Host = (() => {
   function makeEvent() {
     const rk = ranked(), leader = rk[0], last = rk[rk.length - 1], v = names();
     const opts = [], add = (t, w) => { if (t !== g.lastEvent) for (let i = 0; i < w; i++) opts.push(t); };
-    add("double", 3); add("quick", 2); add("challenge", 2); add("taunt", 1);
+    add("double", 3); add("quick", 2); if (wheel() && clockLeft() > 480000) add("clock", 3); add("challenge", 2); add("taunt", 1);
     if (online().length >= 2) add("taprace", 3);
     if (online().length >= 3) add("sabotage", 3);
-    if (rk.some(p => p.score > 0)) add("gamble", 3);
+    if (!wheel() && rk.some(p => p.score > 0)) add("gamble", 3);
     if (rk.length >= 2 && leader.score > 0 && leader !== last) { add("steal", 2); add("freeze", 2); }
     const type = (window.__qnForce && opts.includes(window.__qnForce)) ? window.__qnForce : FB.pick(opts), ev = { type, title: FB.TITLES[type] }; v.tapTitle = TH().tap.title; window.__qnForce = null;
     g.lastEvent = type; g.sinceEvent = 0;
+    if (type === "clock") { g.endAt -= 120000; ev.title = "Time thief!"; ev.text = FB.pick(PARTY.wheel.thief); g.event = ev; return; }
     if (type === "double") g.mod.double = true;
     if (type === "quick") g.mod.quick = true;
     if (type === "freeze") { g.mod.frozen = leader.pid; ev.target = leader.pid; st(leader).frozen++; }
@@ -860,6 +1041,7 @@ const Host = (() => {
     g.buzzLimit = 0; g.buzz = item(g.idx).buzz ? { by: null, locked: [], revealed: false } : null;
     if (popping) { clearTimeout(popT); Sound.stopClip(); popping.remove(); popping = null; }
     g.phase = "question"; g.answers = {}; g.qStart = Date.now(); lastTick = -1;
+    const by = (item(g.idx).q.by || "").toLowerCase(); if (by) for (const p of players()) if (p.name.toLowerCase() === by) g.answers[p.pid] = { choice: null, ok: true, pts: 500, ms: limitFor(item(g.idx).q), author: true };
     const tq = item(g.idx).q; if (tq.type === "music") setTimeout(() => { if (g.phase === "question") Sound.tune(TUNES[tq.tune]); }, 900);
     clearTimeout(qTimer); qTimer = setTimeout(timeUp, limitFor(item(g.idx).q) + 400);
     Sound.play("start"); commit();
@@ -872,7 +1054,7 @@ const Host = (() => {
     if (g.phase !== "question") return;
     clearTimeout(qTimer);
     g.prevRanks = Object.fromEntries(ranked().map((p, i) => [p.pid, i + 1]));
-    const it = item(g.idx);
+    const it = item(g.idx), before = Object.fromEntries(players().map(p => [p.pid, p.score]));
     if (it.num) {
       const target = it.q.n, list = Object.entries(g.answers).map(([pid, a]) => ({ pid, a, diff: Math.abs(a.value - target) }));
       const diffs = [...new Set(list.map(x => x.diff))].sort((a, b) => a - b);
@@ -887,11 +1069,13 @@ const Host = (() => {
     for (const [pid, amt] of Object.entries(g.cur.wager || {})) { const p = g.players[pid]; if (!p) continue; const a = g.answers[pid]; const d = a && a.ok ? amt : -Math.min(amt, p.score); p.score += d; g.wagerRes[pid] = d; }
     for (const p of players()) { const a = g.answers[p.pid]; if (a && a.ok) { p.score += a.pts; p.streak = (p.streak || 0) + 1; st(p).best = Math.max(st(p).best, p.streak); } else p.streak = 0; }
     g.lastWrong = it.buzz ? [] : players().filter(p => conns.has(p.pid) && !(g.answers[p.pid] && g.answers[p.pid].ok)).map(p => p.pid);
+    if (wheel()) wheelReveal(before);
     g.phase = "reveal"; quip(players().filter(p => g.answers[p.pid]?.ok).sort((a, b) => g.answers[a.pid].ms - g.answers[b.pid].ms)); Sound.play("reveal"); commit();
   }
   function next() {
     if (g.phase === "event" && g.event && g.event.party) return partyNext();
     if (g.phase === "event" && g.event && !g.event.resolved && ["sabotage", "gamble"].includes(g.event.type)) return resolveEvent();
+    if (wheel()) { if (g.phase === "intro" || g.phase === "event") return goSpin(); if (g.phase === "spin") return Date.now() - g.spinAt < 400 ? undefined : askQuestion(); if (g.phase === "reveal") { FB.hush(); return wheelNext(); } }
     if (g.phase === "intro" || g.phase === "event") return askQuestion();
     if (g.phase === "question") return reveal();
     if (g.phase === "forfeit") { FB.hush(); return g.afterForfeit === "intro" ? startIntro() : endGame(); }
@@ -926,10 +1110,11 @@ const Host = (() => {
   function goFinal() {
     if (g.league && !g.recorded && players().length > 1) { League.record(g.theme, players().map(p => [p.name, p.score])); g.recorded = true; shareCopies(); try { navigator.storage?.persist?.(); } catch {} }
     g.phase = "final"; g.finalAt = Date.now(); Sound.play("fanfare"); setTimeout(() => confetti(220), 2300); setTimeout(() => confetti(160), 3300);
-    if (g.frosty) { g.line = FB.fill(FB.pick(FB.L.final), { winner: ranked()[0]?.name || "" }); setTimeout(() => FB.say(g.line), 3200); } else g.line = "";
+    if (g.frosty) { g.line = FB.fill(FB.pick(g.baron ? PARTY.wheel.lost : wheel() ? PARTY.wheel.won : FB.L.final), { winner: ranked()[0]?.name || "" }); setTimeout(() => FB.say(g.line), 3200); } else g.line = "";
     return commit();
   }
   function startIntro() {
+    if (wheel()) return goSpin();
     const rn = g.rounds.indexOf(item(g.idx).r.id), slot = g.slots && g.slots[rn];
     if (slot) { delete g.slots[rn]; if (goParty(slot)) return; }
     g.roundStart = Object.fromEntries(players().map(p => [p.pid, p.score]));
@@ -994,11 +1179,11 @@ const Host = (() => {
     return out;
   }
   function commit() { save(); render(); broadcast(); }
-  function backToLobby() { clearInterval(liveTimer); g.prizeShown = false; g.phase = "lobby"; g.idx = -1; g.deck = []; for (const p of Object.values(g.players)) { p.score = 0; p.streak = 0; } commit(); }
+  function backToLobby() { clearInterval(liveTimer); g.prizeShown = false; g.phase = "lobby"; g.idx = -1; g.deck = []; g.won = ""; g.baron = false; gather(); for (const p of Object.values(g.players)) { p.score = 0; p.streak = 0; } commit(); }
 
   /* ----- rendering ----- */
   function topbar(extra = "") {
-    return `<div class="topbar"><span class="title">${esc(TH().title)}</span><span class="pill">Join code <b>${esc(g.code)}</b></span><span class="pill">${online().length} playing</span><span class="grow"></span>${extra}</div>`;
+    return `<div class="topbar"><span class="title">${esc(TH().title)}</span><span class="pill">Join code <b>${esc(g.code)}</b></span><span class="pill">${online().length} playing</span><span class="grow"></span>${wheel() && !["lobby", "final", "league"].includes(g.phase) ? `<span class="pill clock ${g.pausedAt ? "paused" : ""}">⏳ <b id="wclock" class="${clockLeft() < 300000 ? "hot" : ""}">${clockText(clockLeft())}</b></span>` : ""}${extra}</div>`;
   }
   function render() {
     cancelAnimationFrame(timerRAF);
@@ -1006,7 +1191,7 @@ const Host = (() => {
     if (!g) return;
     nextPop();
     Sound.bgm(store.get("qn-bgm", true) && ["lobby", "standings", "final", "league"].includes(g.phase));
-    const f = { lobby: rLobby, intro: rIntro, question: rQuestion, reveal: rReveal, final: rFinal, event: rEvent, awards: rAwards, forfeit: rForfeit, standings: rStandings, league: rLeague }[g.phase];
+    const f = { lobby: rLobby, spin: rSpin, intro: wheel() ? rWheelIntro : rIntro, question: rQuestion, reveal: rReveal, final: rFinal, event: rEvent, awards: rAwards, forfeit: rForfeit, standings: rStandings, league: rLeague }[g.phase];
     f();
   }
   function rLobby() {
@@ -1036,18 +1221,21 @@ const Host = (() => {
             <div class="opts themes">${THEMES.ids.map(id => { const t = THEMES.get(id); return `<button type="button" class="theme ${id === g.theme ? "on" : ""}" data-theme-pick="${id}" aria-pressed="${id === g.theme}"><span aria-hidden="true">${t.emoji}</span>${esc(t.pick)}${id === sug && id !== "everyday" ? `<small>in season</small>` : ""}</button>`; }).join("")}</div>
             ${g.theme === "birthday" ? `<form id="starform" class="starform" autocomplete="off"><label for="star">Whose birthday is it?</label><input type="text" id="star" maxlength="24" value="${esc(g.star)}" placeholder="Leave empty for a mystery"></form>` : ""}
             <div class="opts" style="margin-top:8px"><label class="opt"><input type="checkbox" id="lgon" ${g.league ? "checked" : ""}>Count this game in the family league</label><button type="button" class="btn small" id="edlg">🏆 Family league (${count(lg.games.length, "game")})</button></div>
-            <h3>Rounds (${total} questions)</h3>
-            <div class="opts">${onOffer(g.theme).map(r => `<label class="opt"><input type="checkbox" data-round="${r.id}" ${g.rounds.includes(r.id) ? "checked" : ""}>${esc(r.title)}</label>`).join("")}</div>
+            <h3>How to play</h3>
+            <div class="opts themes"><button type="button" class="theme ${wheel() ? "" : "on"}" data-mode="quiz" aria-pressed="${!wheel()}"><span aria-hidden="true">🎤</span>Quiz rounds</button><button type="button" class="theme ${wheel() ? "on" : ""}" data-mode="wheel" aria-pressed="${wheel()}"><span aria-hidden="true">⏳</span>Beat the clock</button></div>
+            ${wheel() ? `<p class="muted-text" style="margin:8px 0">Fill a wheel of six colours and win the final question before time runs out, or ${esc(FB.me.short)} wins.</p><div class="opts">${[30, 45, 60].map(n => `<label class="opt"><input type="radio" name="clock" value="${n}" ${g.clock === n ? "checked" : ""}>${n} minutes</label>`).join("")}</div>` : ""}
+            <div class="${wheel() ? "gone" : ""}"><h3>Rounds (${total} questions)</h3>
+            <div class="opts">${onOffer(g.theme).map(r => `<label class="opt"><input type="checkbox" data-round="${r.id}" ${g.rounds.includes(r.id) ? "checked" : ""}>${esc(r.title)}</label>`).join("")}</div></div>
             <h3 style="margin-top:10px">Time per question</h3>
             <div class="opts">${[15, 20, 30].map(s => `<label class="opt"><input type="radio" name="secs" value="${s}" ${g.secs === s ? "checked" : ""}>${s} seconds</label>`).join("")}</div>
-            <h3 style="margin-top:10px">Questions per round</h3>
-            <div class="opts">${[[3, "3"], [5, "5"], [7, "7"], [10, "10"], [99, "All"]].map(([n, t]) => `<label class="opt"><input type="radio" name="per" value="${n}" ${g.perRound === n ? "checked" : ""}>${t}</label>`).join("")}</div>
-            <div class="opts" style="margin-top:10px"><label class="opt"><input type="checkbox" id="frosty" ${g.frosty ? "checked" : ""}>${esc(FB.me.short)} interrupts the game</label><label class="opt"><input type="checkbox" id="teams" ${g.teams ? "checked" : ""}>Teams: ${TH().teams.join(" vs ")}</label><label class="opt"><input type="checkbox" id="drinks" ${g.drinks ? "checked" : ""}>Drinking forfeits after each round</label><label class="opt"><input type="checkbox" id="photos" ${g.photos ? "checked" : ""}>Photos, drawings, voice and messages from phones</label><label class="opt"><input type="checkbox" id="bgm" ${store.get("qn-bgm", true) ? "checked" : ""}>Background music</label></div>
+            <h3 class="${wheel() ? "gone" : ""}" style="margin-top:10px">Questions per round</h3>
+            <div class="opts ${wheel() ? "gone" : ""}">${[[3, "3"], [5, "5"], [7, "7"], [10, "10"], [99, "All"]].map(([n, t]) => `<label class="opt"><input type="radio" name="per" value="${n}" ${g.perRound === n ? "checked" : ""}>${t}</label>`).join("")}</div>
+            <div class="opts" style="margin-top:10px"><label class="opt"><input type="checkbox" id="frosty" ${g.frosty ? "checked" : ""}>${esc(FB.me.short)} interrupts the game</label><label class="opt ${wheel() ? "gone" : ""}"><input type="checkbox" id="teams" ${g.teams ? "checked" : ""}>Teams: ${TH().teams.join(" vs ")}</label><label class="opt ${wheel() ? "gone" : ""}"><input type="checkbox" id="drinks" ${g.drinks ? "checked" : ""}>Drinking forfeits after each round</label><label class="opt"><input type="checkbox" id="photos" ${g.photos ? "checked" : ""}>Photos, drawings, voice and messages from phones</label><label class="opt"><input type="checkbox" id="bgm" ${store.get("qn-bgm", true) ? "checked" : ""}>Background music</label></div>
             <h3 style="margin-top:10px">Party games between rounds</h3>
             <div class="opts">${Object.entries(PARTY_GAMES).map(([k, t]) => `<label class="opt"><input type="checkbox" data-party="${k}" ${g.party[k] ? "checked" : ""}>${t}</label>`).join("")}</div>
             <h3 style="margin-top:10px">Your own rounds</h3>
             <div class="opts"><button type="button" class="btn small" id="edfam">Family questions (${store.get("qn-family", []).length})</button><button type="button" class="btn small" id="edpho">Photo round (${store.get("qn-photos", []).length})</button></div>
-            <p class="muted-text" style="margin:6px 0 0">Add your own questions or photos. Rounds you leave empty are skipped.</p>
+            <p class="muted-text" style="margin:6px 0 0">Let the family send in questions, or write your own. Rounds you leave empty are skipped.</p>
             <h3 style="margin-top:10px">Extras</h3>
             <div class="opts"><button type="button" class="btn small" id="edvox">Host's voice: ${esc(FB.voice.get().off ? "off" : FB.voice.styles().find(x => x.id === FB.voice.get().style)?.t || "Their own voice")}</button><button type="button" class="btn small" id="edprize">${store.get("qn-prize", "") ? "🎁 Hidden prize is set" : "🎁 Hidden prize"}</button></div>
             <p class="muted-text" style="margin:10px 0 0">${fresh} questions you haven't played yet. Each game picks new ones first. <button type="button" class="btn ghost small" id="resetq" style="margin-left:6px">Forget played questions</button></p>
@@ -1079,6 +1267,8 @@ const Host = (() => {
     if ($("#star")) { $("#star").oninput = e => { g.star = e.target.value.trim(); save(); }; $("#starform").onsubmit = e => { e.preventDefault(); $("#star").blur(); }; }
     $("#edprize").onclick = prizeEditor;
     $("#go").onclick = begin;
+    app.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { g.mode = b.dataset.mode; if (wheel()) { g.teams = false; g.drinks = false; } else if (!g.rounds.length) g.rounds = ticked(g.theme); store.set("qn-mode", g.mode); save(); render(); broadcast(); });
+    app.querySelectorAll("[name=clock]").forEach(b => b.onchange = () => { g.clock = +b.value; save(); });
     $("#invite").onclick = async e => { const b = e.currentTarget, u = joinUrl(g.code), done = t => { b.textContent = t; }; try { if (navigator.share) { await navigator.share({ title: "Quiz night", text: "Join our quiz:", url: u }); return done("Sent ✓"); } } catch (x) { if (x.name === "AbortError") return; } try { await navigator.clipboard.writeText(u); done("Link copied ✓"); } catch { prompt("Copy this link:", u); } };
     app.querySelectorAll("[data-young]").forEach(b => b.onclick = () => { const p = g.players[b.dataset.young]; if (p) { p.young = !p.young; save(); render(); sendState(p.pid); } });
     app.querySelectorAll("[data-party]").forEach(b => b.onchange = () => { g.party[b.dataset.party] = b.checked; save(); });
@@ -1179,11 +1369,13 @@ const Host = (() => {
     const c = CUSTOM[kind], photo = kind === "photos";
     const box = document.createElement("div"); box.className = "modal"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", c.title);
     document.body.append(box);
-    let pending = null;
+    let pending = null; const shown = new Set();
     const draw = (msg = "") => {
       const list = store.get(c.key, []);
       box.innerHTML = `<div class="sheet">
         <div class="sheethead"><h2>${c.title}</h2><button type="button" class="btn small" id="mclose">Done</button></div>
+        <div class="askfam"><p><b>Ask the family to write them.</b> Send the link to the group. Each person writes questions on their phone, and they arrive here when that phone joins the game. You won't see the answers, so you can still play.</p><button type="button" class="btn gold small" id="maskf">Ask the family for questions</button></div>
+        <h3>Or write one yourself</h3>
         <form id="mform" class="mform" autocomplete="off">
           ${photo ? `<label for="mphoto">Photo</label><input type="file" id="mphoto" accept="image/*"><div id="mprev" class="mprev">${pending ? `<img src="${pending}" alt="">` : ""}</div>` : ""}
           <label for="mq">Question</label><input type="text" id="mq" maxlength="140" value="${photo ? "Who is this?" : ""}" placeholder="${photo ? "Who is this?" : "e.g. Who got us lost on holiday?"}">
@@ -1192,13 +1384,17 @@ const Host = (() => {
           <p class="err" role="alert">${esc(msg)}</p>
           <button type="submit" class="btn gold">Add question</button>
         </form>
+        ${photo ? "" : `<h3>Got question links from the family?</h3><form id="mpaste" class="lgren" autocomplete="off"><input type="text" id="mpt" placeholder="Paste one or more links here" aria-label="Question links"><button type="submit" class="btn small">Add them</button></form>`}
         <h3>${list.length ? `${list.length} question${list.length > 1 ? "s" : ""} so far` : "Nothing added yet, so this round will be skipped."}</h3>
-        <ol class="mlist">${list.map((q, i) => `<li>${q.img ? `<img src="${q.img}" alt="">` : ""}<span><b>${esc(q.q)}</b><br>${esc(q.a[0])} <small>(not ${q.a.slice(1).map(esc).join(", ")})</small></span><button type="button" class="btn ghost small" data-del="${i}">Remove</button></li>`).join("")}</ol>
+        <ol class="mlist">${list.map((q, i) => `<li>${q.img ? `<img src="${q.img}" alt="">` : ""}<span><b>${esc(q.q)}</b><br>${q.by && !shown.has(i) ? `<small>From ${esc(q.by)}. Answer hidden.</small> <button type="button" class="linkbtn tiny" data-show="${i}">Show</button>` : `${esc(q.a[0])} <small>(not ${q.a.slice(1).map(esc).join(", ")})</small>`}</span><button type="button" class="btn ghost small" data-del="${i}">Remove</button></li>`).join("")}</ol>
       </div>`;
       $("#mclose", box).onclick = () => { box.remove(); loadCustom(); render(); };
+      $("#maskf", box).onclick = e => shareText(e.currentTarget, "Quiz night questions", "Write a question about the family for our next quiz night:", `${Fam.url()}?ask=1`);
+      box.querySelectorAll("[data-show]").forEach(b => b.onclick = () => { shown.add(+b.dataset.show); draw(); });
+      if ($("#mpaste", box)) $("#mpaste", box).onsubmit = ev => { ev.preventDefault(); const l = Fam.read($("#mpt", box).value), n = Fam.take(l); if (n > 0) gather(); draw(!l.length ? "There's no question link in that. Copy the whole message and try again." : n < 0 ? "This device is out of space." : n ? "" : "You've already added those."); };
       const fi = $("#mphoto", box);
       if (fi) fi.onchange = async () => { const f = fi.files[0]; if (!f) return; try { pending = await shrinkPhoto(f); $("#mprev", box).innerHTML = `<img src="${pending}" alt="">`; } catch (e) { draw(e.message); } };
-      box.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { const l = store.get(c.key, []); l.splice(+b.dataset.del, 1); store.set(c.key, l); draw(); });
+      box.querySelectorAll("[data-del]").forEach(b => b.onclick = () => { const l = store.get(c.key, []); l.splice(+b.dataset.del, 1); store.set(c.key, l); shown.clear(); draw(); });
       $("#mform", box).onsubmit = ev => {
         ev.preventDefault();
         const v = id => $("#" + id, box).value.trim();
@@ -1234,7 +1430,7 @@ const Host = (() => {
   }
   function rQuestion() {
     const it = item(g.idx);
-    app.innerHTML = `<div class="stage">${topbar(`${modBadges()}<span class="pill">Question ${g.idx + 1} of ${g.deck.length}</span>`)}
+    app.innerHTML = `<div class="stage">${topbar(`${modBadges()}<span class="pill">${wheel() ? `${catOf(g.cat)[2]} ${esc(catOf(g.cat)[1])}` : `Question ${g.idx + 1} of ${g.deck.length}`}</span>`)}
       <div class="qstage">
         <div class="qhead"><h2 class="qtext">${esc(it.q.q)}</h2><div class="ring" ${it.buzz && g.buzz.by ? "hidden" : ""}><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="rgba(0,0,0,.3)" stroke-width="10"/><circle id="rc" cx="50" cy="50" r="44" fill="none" stroke="#f6c445" stroke-width="10" stroke-linecap="round" stroke-dasharray="276.5"/></svg><div class="n" id="rn"></div></div></div>
         <div class="qmedia">${it.buzz ? buzzHtml() : media(it.q, "q" + g.idx)}</div>
@@ -1364,20 +1560,20 @@ const Host = (() => {
     Object.values(g.answers).forEach(a => { if (a.choice != null) counts[a.choice]++; });
     const right = players().filter(p => g.answers[p.pid]?.ok).sort((a, b) => g.answers[a.pid].ms - g.answers[b.pid].ms);
     const last = g.idx + 1 >= g.deck.length;
-    app.innerHTML = `<div class="stage">${topbar(`<span class="pill">Question ${g.idx + 1} of ${g.deck.length}</span>`)}
+    app.innerHTML = `<div class="stage">${topbar(`<span class="pill">${wheel() ? `Turn ${g.idx + 1}` : `Question ${g.idx + 1} of ${g.deck.length}`}</span>`)}
       <div class="qhead"><h2 class="qtext" style="font-size:clamp(20px,2.6vw,32px)">${esc(it.q.q)}</h2>${it.q.img ? `<img class="photo small" data-mid="q${g.idx}" src="${it.q.img}" alt="">` : it.q.emoji ? `<div class="emoji" style="font-size:56px">${esc(it.q.emoji)}</div>` : it.q.flag ? `<div class="flag" style="height:80px">${FLAGS[it.q.flag]}</div>` : ""}</div>
       <div class="reveal">${answersHtml(it, counts)}</div>
       <div class="revealgrid">
         <div class="panel">
           ${it.q.fact ? `<div class="fact">${esc(it.q.fact)}</div>` : ""}
           <h3>${it.buzz ? (right.length ? "Buzzed in and got it" : "Nobody got it!") : it.num ? (right.length ? "Closest guess" : "No guesses!") : right.length ? `Got it right (${right.length})` : "Nobody got that one!"}</h3>
-          <div class="who">${right.map(p => `<span>${esc(p.name)}<b>${g.answers[p.pid].frozen ? "frozen!" : "+" + g.answers[p.pid].pts}</b></span>`).join("")}</div>
+          <div class="who">${right.map(p => `<span>${esc(p.name)}<b>${g.answers[p.pid].frozen ? "frozen!" : (wheel() ? (g.answers[p.pid].pts >= 1000 ? "+1 piece" : "✓") : "+" + g.answers[p.pid].pts)}</b></span>`).join("")}</div>
           ${Object.keys(g.wagerRes || {}).length ? `<h3>${esc(FB.me.short)}'s gamble</h3><div class="who">${Object.entries(g.wagerRes).map(([pid, d]) => `<span class="${d < 0 ? "lost" : ""}">${esc(g.players[pid]?.name)}<b>${d >= 0 ? "+" : ""}${d}</b></span>`).join("")}</div>` : ""}
           ${g.frosty ? `<div class="quip">${FB.svg("mini")}<div class="bubble">${esc(quip(right))}</div></div>` : ""}
         </div>
         <div class="panel"><h3>Leaderboard</h3>${g.teams ? teamHtml() : ""}${boardHtml(8)}</div>
       </div>
-      <div class="controls"><button class="btn gold" id="go">${last ? "Reveal the winner" : g.deck[g.idx + 1].ri !== g.deck[g.idx].ri ? "Round standings" : "Next question"}</button></div></div>`;
+      <div class="controls"><button class="btn gold" id="go">${wheel() ? (g.won ? "Crown the winner" : "Carry on") : last ? "Reveal the winner" : g.deck[g.idx + 1].ri !== g.deck[g.idx].ri ? "Round standings" : "Next question"}</button></div></div>`;
     $("#go").onclick = next; $("#go").focus();
   }
   function quip(right) {
@@ -1394,19 +1590,19 @@ const Host = (() => {
   }
   function boardHtml(max) {
     const rk = ranked();
-    return `<ol class="board">${rk.slice(0, max).map((p, i) => { const prev = g.prevRanks[p.pid], mv = prev ? prev - (i + 1) : 0; return `<li style="animation-delay:${i * 60}ms"><span class="pos">${i + 1}</span><span class="nm">${esc(p.name)}${p.streak >= 3 ? " 🔥" : ""}${g.teams ? ` <small class="tt t${p.team}">${TH().teams[p.team]}</small>` : ""}</span><span class="mv ${mv < 0 ? "down" : ""}">${mv > 0 ? "▲" + mv : mv < 0 ? "▼" + -mv : ""}</span><span class="sc">${p.score}</span></li>`; }).join("")}</ol>${rk.length > max ? `<div class="muted-text">and ${rk.length - max} more</div>` : ""}`;
+    return `<ol class="board">${rk.slice(0, max).map((p, i) => { const prev = g.prevRanks[p.pid], mv = prev ? prev - (i + 1) : 0; return `<li style="animation-delay:${i * 60}ms"><span class="pos">${i + 1}</span><span class="nm">${esc(p.name)}${p.streak >= 3 ? " 🔥" : ""}${g.teams ? ` <small class="tt t${p.team}">${TH().teams[p.team]}</small>` : ""}</span><span class="mv ${mv < 0 ? "down" : ""}">${mv > 0 ? "▲" + mv : mv < 0 ? "▼" + -mv : ""}</span><span class="sc">${fmt(p)}</span></li>`; }).join("")}</ol>${rk.length > max ? `<div class="muted-text">and ${rk.length - max} more</div>` : ""}`;
   }
   function newCode() { store.del("qn-code"); clearPics(); for (const c of conns.values()) send(c, { t: "msg", text: "The host started a new game with a new code." }); store.del("qn-host"); try { peer.destroy(); } catch {} conns.clear(); peer = null; start(true); }
   let prizeClosed = false;
   function rFinal() {
     const rk = ranked(), [a, b, c] = rk;
     const prize = store.get("qn-prize", ""), winners = a ? rk.filter(p => p.score === a.score).map(p => p.name).join(" and ") : "";
-    const pod = (p, k) => p ? `<div class="pod p${k}"><div class="nm">${esc(p.name)}</div><div class="sc">${p.score} pts</div><div class="blk">${k}</div></div>` : `<div class="pod p${k}"></div>`;
+    const pod = (p, k) => p ? `<div class="pod p${k}"><div class="nm">${esc(p.name)}</div><div class="sc">${wheel() ? `${piecesOf(p.w)} of 12 pieces` : `${p.score} pts`}</div><div class="blk">${k}</div></div>` : `<div class="pod p${k}"></div>`;
     app.innerHTML = `<div class="stage ${Date.now() - (g.finalAt || 0) > 5000 ? "noanim" : ""}">${topbar()}
-      <p class="winner">${a ? `${esc(a.name)} wins!` : esc(TH().bye)}</p>
+      <p class="winner">${g.baron ? `${esc(FB.me.short)} wins!` : a ? `${esc(a.name)} wins!` : esc(TH().bye)}</p>
       ${g.teams ? (() => { const ts = teamScores(); return `<p class="teamwin">${ts[0].avg === ts[1].avg ? "The teams are tied!" : `Team ${ts[0].avg > ts[1].avg ? TH().teams[0] : TH().teams[1]} wins the team prize!`} <span>${TH().teams[0]} ${ts[0].avg} · ${TH().teams[1]} ${ts[1].avg}</span></p>`; })() : ""}
       <div class="podium">${pod(b, 2)}${pod(a, 1)}${pod(c, 3)}</div>
-      ${rk.length > 3 ? `<div class="panel rest"><h3>Everyone else</h3><ol class="board" start="4">${rk.slice(3).map((p, i) => `<li><span class="pos">${i + 4}</span><span class="nm">${esc(p.name)}</span><span></span><span class="sc">${p.score}</span></li>`).join("")}</ol></div>` : ""}
+      ${rk.length > 3 ? `<div class="panel rest"><h3>Everyone else</h3><ol class="board" start="4">${rk.slice(3).map((p, i) => `<li><span class="pos">${i + 4}</span><span class="nm">${esc(p.name)}</span><span></span><span class="sc">${fmt(p)}</span></li>`).join("")}</ol></div>` : ""}
       ${g.line ? `<div class="fbline small">${FB.svg("live mini")}<div class="bubble">${esc(g.line)}</div></div>` : ""}
       ${prize && a ? (g.prizeShown && !prizeClosed ? `<div class="prizeover" role="dialog" aria-label="Hidden prize"><div class="prizebox"><div class="pt">🎁 ${esc(winners)}, your prize is hidden…</div><div class="pp">${esc(prize)}</div><div class="muted-text">Go and find it!</div><button class="btn small ghostd" id="prizex">Back to the scores</button></div></div>` : "") : ""}
       <div class="controls">${prize && a ? `<button class="btn gold" id="prize">🎁 ${g.prizeShown ? "Show the prize again" : "Reveal the hidden prize"}</button>` : ""}${[...pics.values()].some(p => p.src) ? `<button class="btn ghost small" id="album">📷 Tonight's photos</button>` : ""}<button class="btn ghost small" id="new">New game, new code</button><button class="btn ${g.recorded ? "ghost small" : "gold"}" id="again">Play again with the same players</button>${g.recorded ? `<button class="btn gold" id="tolg">🏆 Family league</button>` : ""}</div></div>`;
@@ -1418,7 +1614,7 @@ const Host = (() => {
 
   addEventListener("keydown", e => {
     if (mode !== "host" || !g || e.target.matches("input, select")) return;
-    if ((e.key === " " || e.key === "ArrowRight") && ["intro", "reveal", "event", "awards", "forfeit", "standings"].includes(g.phase)) { e.preventDefault(); next(); }
+    if ((e.key === " " || e.key === "ArrowRight") && ["intro", "spin", "reveal", "event", "awards", "forfeit", "standings"].includes(g.phase)) { e.preventDefault(); next(); }
   });
   addEventListener("beforeunload", save);
 
@@ -1490,7 +1686,7 @@ const Player = (() => {
 
   function onData(m) {
     if (!m || typeof m !== "object") return;
-    if (m.t === "state") { joined = true; clearTimeout(relayJoinT); const prev = s; s = m; name = m.name; if (THEMES.all[m.th] && m.th !== TH().id) { applyTheme(m.th); lastKey = ""; } if (m.q && m.phase === "question") deadline = performance.now() + m.remaining; render(prev); }
+    if (m.t === "state") { joined = true; handOver(); clearTimeout(relayJoinT); const prev = s; s = m; name = m.name; if (THEMES.all[m.th] && m.th !== TH().id) { applyTheme(m.th); lastKey = ""; } if (m.clock) clockEnd = performance.now() + m.clock.left; if (m.q && m.phase === "question") deadline = performance.now() + m.remaining; render(prev); }
     else if (m.t === "locked" && s && s.q && m.n === s.q.n) { s.my = { choice: m.choice, value: m.value }; render(s); }
     else if (m.t === "lg") League.keepCopy(m.c);
     else if (m.t === "media") Media.put(m);
@@ -1500,12 +1696,18 @@ const Player = (() => {
     else if (m.t === "inkall") { ink = m.ink || []; paintInk($("#ink"), ink); feed = []; if ($("#feed")) $("#feed").innerHTML = ""; }
     else if (m.t === "ink") { inkIn(ink, m); paintInk($("#ink"), ink); }
     else if (m.t === "feed") { feed.push([m.name, m.v]); if ($("#feed")) $("#feed").innerHTML = feedHtml(feed); }
+    else if (m.t === "famok") { const l = Fam.mine(), x = l.find(y => y.id === m.id); if (x) { x.sent = true; delete x.img; store.set("qn-myqs", l); } if (writer) writer.redraw(); }
     else if (m.t === "picok") picDone(true);
     else if (m.t === "picno") picDone(false, String(m.why || ""));
     else if (m.t === "kicked") { stop(); home("The host removed you from the game."); }
     else if (m.t === "msg") { stop(); home(m.text); }
   }
 
+  let handed = 0;
+  function handOver(now) { // pass on any questions written on this phone, one at a time
+    if (!now && Date.now() - handed < 30000) return; handed = Date.now();
+    Fam.mine().filter(x => !x.sent).slice(0, 15).forEach((x, i) => setTimeout(() => tx({ t: "fam", q: { id: x.id, q: x.q, a: x.a, img: x.img } }), i * 400));
+  }
   /* ----- what people send, shown on phones that have no quiz screen to look at ----- */
   const Media = mediaBox(id => tx({ t: "need", id }));
   let ink = [], feed = [], pop = null, popT = 0;
@@ -1532,7 +1734,9 @@ const Player = (() => {
     if (f.forfeits) put(`<div class="card slim">${f.forfeits.map(x => `<div><b>${esc(x[0])}</b> ${x[1] ? `takes ${count(x[1], "sip")}` : ""}${x[2] ? ` gives out ${x[2]}` : ""}</div>`).join("")}</div>`);
     if (f.board) put(`<ol class="farboard">${f.board.map((r, i) => `<li class="${r[0].toLowerCase() === s.name.toLowerCase() ? "you" : ""}"><span>${i + 1}</span><b>${esc(r[0])}</b><i>${esc(r[2] || "")}</i><span>${esc(r[1])}</span></li>`).join("")}</ol>`);
   }
-  function bar() { return `<div class="ptop"><span class="me">${esc(s ? s.name : name)}${s && s.team ? ` · ${esc(s.team)}` : ""}</span>${s ? `<span class="pts">${s.score} pts</span>` : ""}</div>`; }
+  function bar() { return `<div class="ptop"><span class="me">${esc(s ? s.name : name)}${s && s.team ? ` · ${esc(s.team)}` : ""}</span>${s && s.clock ? `<span class="pts clk">⏳ <b id="pclock">${clockText(clockEnd - performance.now())}</b></span>` : ""}${s ? `<span class="pts">${s.wheel ? `${piecesOf(s.wheel.w)}/12` : `${s.score} pts`}</span>` : ""}</div>`; }
+  let clockEnd = 0;
+  setInterval(() => { const el = $("#pclock"); if (mode === "player" && el && s && s.clock && !s.clock.off) el.textContent = clockText(clockEnd - performance.now()); }, 1000);
   function waiting(text, cls = "") { app.innerHTML = `${bar()}<section class="screen"><h1 class="big ${cls}">${esc(text)}</h1></section>`; }
   function reacts() { return `<div class="reacts" aria-label="Send a reaction to the big screen">${REACTS().map((r, i) => `<button type="button" data-r="${i}" aria-label="React ${r}">${r}</button>`).join("")}</div>${s && s.pics && !(s.phase === "event" && s.event && s.event.party) ? `<button type="button" class="btn ghost small" data-snap>📷 Send something to everyone</button>` : ""}`; }
   let lastReact = 0;
@@ -1635,13 +1839,13 @@ const Player = (() => {
   let taps = 0, tapSendT = 0, tapRaf = 0, tapKey = "";
   function render(prev) {
     draw(prev); Media.fill();
-    if (s.phase === "question") closePop();
+    if (s.phase === "question") closePop(); if (writer && s.phase !== "lobby") { writer.remove(); writer = null; }
   }
   function draw(prev) {
     cancelAnimationFrame(rafId);
     // tuck the photo sheet away during questions, and close it once its challenge is over
     if (box) { box.hidden = s.phase === "question"; if ((box.dataset.task && !(s.phase === "event" && s.event && s.event.stage === "snap")) || !s.pics) closeSnap(); }
-    const key = [s.phase, s.q?.n, s.my?.choice, s.my?.value, s.score, s.team, JSON.stringify(s.event || null), JSON.stringify(s.buzz || null), (s.awards || []).join(), JSON.stringify(s.forfeit || null), JSON.stringify(s.stand || null), JSON.stringify(s.lg || null), JSON.stringify(s.far || null), s.star, s.pics, s.prize, s.rank].join("|");
+    const key = [s.phase, s.q?.n, s.my?.choice, s.my?.value, s.score, s.team, JSON.stringify(s.event || null), JSON.stringify(s.buzz || null), (s.awards || []).join(), JSON.stringify(s.forfeit || null), JSON.stringify(s.stand || null), JSON.stringify(s.lg || null), JSON.stringify(s.far || null), JSON.stringify(s.wheel || null), s.clock?.off, s.star, s.pics, s.prize, s.rank].join("|");
     if (key === lastKey && s.phase !== "lobby") return;
     const phaseChanged = !prev || prev.phase !== s.phase || prev.q?.n !== s.q?.n;
     if (phaseChanged || prev.event?.stage !== s.event?.stage) scrollTo(0, 0);
@@ -1650,9 +1854,15 @@ const Player = (() => {
     if (s.phase === "event" && s.event && s.event.type === "taprace" && !s.event.done) { tapRace(phaseChanged); return; }
     cancelAnimationFrame(tapRaf); tapKey = "";
     if (s.phase === "lobby") {
-      app.innerHTML = `${bar()}<section class="screen"><div class="huge-emoji" aria-hidden="true">${TH().emoji}</div><h1 class="big">You're in, ${esc(s.name)}!</h1>${s.team ? `<p class="lead">You're on <b>Team ${esc(s.team)}</b></p>` : ""}<p class="lead">The quiz will start soon.</p><p class="muted-text">${s.of} player${s.of === 1 ? "" : "s"} in the game. Tap an emoji to react.</p>${reacts()}</section>`;
+      app.innerHTML = `${bar()}<section class="screen"><div class="huge-emoji" aria-hidden="true">${TH().emoji}</div><h1 class="big">You're in, ${esc(s.name)}!</h1>${s.team ? `<p class="lead">You're on <b>Team ${esc(s.team)}</b></p>` : ""}<p class="lead">The quiz will start soon.</p><p class="muted-text">${s.of} player${s.of === 1 ? "" : "s"} in the game. Tap an emoji to react.</p>${reacts()}<button type="button" class="btn ghost small" id="addq">✍️ Add a family question</button></section>`;
       if (phaseChanged) Sound.play("pop");
-      bindReacts();
+      bindReacts(); $("#addq").onclick = () => writeQuestion(s.name, () => handOver(true));
+    } else if (s.phase === "intro" && s.wheel) {
+      app.innerHTML = `${bar()}<section class="screen"><h1 class="big">Beat the clock</h1><div class="rules">${wheelSvg({ film: 2, music: 1, food: 2, geo: 1 }, true)}</div><p class="lead">Right answers win pieces. Two pieces fill a colour. Fill all six, then get one final question right.</p><p class="lead"><b>${s.wheel.mins} minutes, or ${esc(s.wheel.host)} wins.</b></p>${reacts()}</section>`; bindReacts();
+    } else if (s.phase === "spin") {
+      const w = s.wheel, late = phaseChanged ? "late" : "";
+      app.innerHTML = `${bar()}<section class="screen"><div class="${late}">${w.finals.length ? `<p class="lead"><b>${w.me ? "Your final question!" : `Final question for ${esc(w.finals.length > 3 ? w.finals.length + " players" : w.finals.join(" and "))}`}</b></p>` : ""}<h1 class="big">${w.cat[1]} ${esc(w.cat[0])}</h1></div>${wheelSvg(w.w, true)}<p class="lead">${w.me ? "Get it right and you win the game!" : `You have <b>${piecesOf(w.w)} of 12</b> pieces.`}</p>${w.news ? `<div class="fact">${esc(w.news)}</div>` : ""}${reacts()}</section>`; bindReacts();
+      if (phaseChanged) { Sound.play("jingle"); if (w.me && navigator.vibrate) try { navigator.vibrate([100, 50, 100, 50, 200]); } catch {} }
     } else if (s.phase === "intro") {
       app.innerHTML = `${bar()}<section class="screen"><p class="lead"><b>Round ${s.round.num} of ${s.round.of}</b></p><h1 class="big">${esc(s.round.title)}</h1><p class="lead">${esc(s.round.blurb)}</p><p class="muted-text">Get ready…</p>${reacts()}</section>`;
       bindReacts();
@@ -1734,7 +1944,7 @@ const Player = (() => {
       const b = s.buzz || {}, q = s.q, md = s.mod || {};
       const can = !b.by && b.you !== "locked";
       app.innerHTML = `${bar()}<section class="screen"><div class="pq">
-        <div class="meta"><span>${esc(s.round.title)}</span><span>${s.young ? "🌱 Extra time · " : ""}Question ${q.num} of ${q.of}</span></div>
+        <div class="meta"><span>${esc(s.round.title)}</span><span>${s.young ? "🌱 Extra time · " : ""}${q.of ? `Question ${q.num} of ${q.of}` : `Turn ${q.num}`}</span></div>
         ${md.double || md.frozen ? `<div class="row">${md.double ? `<span class="tag hot">Double points</span>` : ""}${md.frozen ? `<span class="tag ice">You're frozen: no points this time</span>` : ""}</div>` : ""}
         <h1 class="text">${esc(q.text)}</h1>
         <button type="button" class="buzzer" id="buzz" ${can ? "" : "disabled"}>${b.you === "first" ? "You're first!" : b.you === "locked" ? "Locked out" : b.by ? esc(b.by) : "BUZZ!"}</button>
@@ -1747,34 +1957,34 @@ const Player = (() => {
       if (b.you === "first" && prev && prev.buzz && prev.buzz.you !== "first" && navigator.vibrate) try { navigator.vibrate([100, 50, 100]); } catch {}
     } else if (s.phase === "question") {
       const q = s.q, md = s.mod || {}, num = q.type === "num";
-      const picked = s.my ? (num ? (s.my.value ?? null) : s.my.choice) : null, done = picked !== null && picked !== undefined && picked !== -1;
+      const picked = s.my && !q.mine ? (num ? (s.my.value ?? null) : s.my.choice) : null, done = picked !== null && picked !== undefined && picked !== -1;
       app.innerHTML = `${bar()}<section class="screen"><div class="pq">
-        <div class="meta"><span>${esc(s.round.title)}</span><span>${s.young ? "🌱 Extra time · " : ""}Question ${q.num} of ${q.of}</span></div>
+        <div class="meta"><span>${esc(s.round.title)}</span><span>${s.young ? "🌱 Extra time · " : ""}${q.of ? `Question ${q.num} of ${q.of}` : `Turn ${q.num}`}</span></div>
         ${md.double || md.quick || md.frozen || md.wager ? `<div class="row">${md.double ? `<span class="tag hot">Double points</span>` : ""}${md.quick ? `<span class="tag hot">Quick-fire</span>` : ""}${md.frozen ? `<span class="tag ice">You're frozen: no points this time</span>` : ""}${md.wager ? `<span class="tag hot">${md.wager} pts at stake</span>` : ""}</div>` : ""}
         <div class="tbar"><i id="tb"></i></div>
         <h1 class="text">${esc(q.text)}</h1>
-        ${q.mid ? `<img class="photo" data-mid="${esc(q.mid)}" alt="Photo for this question">` : q.photo ? `<p class="lead">📷 Look at the photo on the quiz screen!</p>` : q.type === "music" ? (q.tune ? `<button type="button" class="btn small" id="ptune">🎵 Play the tune again</button>` : `<p class="lead">🎵 Listen to the quiz screen!</p>`) : media(q)}${s.young && q.cut != null ? `<p class="muted-text">One wrong answer is crossed out for you, and you get extra time.</p>` : ""}
+        ${q.mid ? `<img class="photo" data-mid="${esc(q.mid)}" alt="Photo for this question">` : q.photo ? `<p class="lead">📷 Look at the photo on the quiz screen!</p>` : q.type === "music" ? (q.tune ? `<button type="button" class="btn small" id="ptune">🎵 Play the tune again</button>` : `<p class="lead">🎵 Listen to the quiz screen!</p>`) : media(q)}
         ${num ? `<form class="numform" id="numform"><input type="text" inputmode="numeric" pattern="[0-9]*" id="numin" maxlength="7" placeholder="Your guess" autocomplete="off" ${done ? `disabled value="${esc(picked)}"` : ""}><button class="btn gold" type="submit" ${done ? "disabled" : ""}>Lock it in</button></form>`
-          : `<div class="pans ${q.type === "tf" ? "tf" : ""}">${q.answers.map((a, i) => `<button type="button" class="ans a${i} ${picked === i ? "picked" : ""}" data-i="${i}" ${done || i === q.cut ? "disabled" : ""}><span class="sh">${SHAPES[i]}</span><span>${esc(a)}</span></button>`).join("")}</div>`}
-        <p class="lead" id="pmsg" aria-live="polite">${done ? "Locked in! Fingers crossed…" : ""}</p>
+          : `<div class="pans ${q.type === "tf" ? "tf" : ""}">${q.answers.map((a, i) => `<button type="button" class="ans a${i} ${picked === i ? "picked" : ""}" data-i="${i}" ${done || q.mine || i === q.cut ? "disabled" : ""}><span class="sh">${SHAPES[i]}</span><span>${esc(a)}</span></button>`).join("")}</div>`}
+        <p class="lead" id="pmsg" aria-live="polite">${q.mine ? "You wrote this one, so sit back. You get points for it!" : done ? "Locked in! Fingers crossed…" : q.by ? `Sent in by ${esc(q.by)}` : ""}</p>
       </div></section>`;
       app.querySelectorAll(".pans .ans").forEach(b => b.addEventListener("click", () => answer(+b.dataset.i)));
       if (q.tune && TUNES[q.tune]) { $("#ptune").onclick = () => Sound.tune(TUNES[q.tune]); if (phaseChanged) setTimeout(() => { if (s && s.phase === "question" && s.q.tune === q.tune) Sound.tune(TUNES[q.tune]); }, 900); }
       const nf = $("#numform");
       if (nf) { nf.addEventListener("submit", ev => { ev.preventDefault(); const v = parseInt($("#numin").value.replace(/[^0-9-]/g, ""), 10); if (Number.isFinite(v)) answerNum(v); }); if (!done) setTimeout(() => { try { $("#numin")?.focus(); } catch {} }, 50); }
-      const loop = () => { const tb = $("#tb"); if (!tb) return; const left = Math.max(0, deadline - performance.now()); tb.style.transform = `scaleX(${left / q.limit})`; if (left <= 0 && !done) { const m = $("#pmsg"); if (m) m.textContent = "Time's up!"; app.querySelectorAll(".pans .ans, #numform button, #numin").forEach(b => b.disabled = true); return; } if (left > 0) rafId = requestAnimationFrame(loop); };
+      const loop = () => { const tb = $("#tb"); if (!tb) return; const left = Math.max(0, deadline - performance.now()); tb.style.transform = `scaleX(${left / q.limit})`; if (left <= 0 && !done && !q.mine) { const m = $("#pmsg"); if (m) m.textContent = "Time's up!"; app.querySelectorAll(".pans .ans, #numform button, #numin").forEach(b => b.disabled = true); return; } if (left > 0) rafId = requestAnimationFrame(loop); };
       loop();
     } else if (s.phase === "reveal") {
       const my = s.my, num = s.q && s.q.type === "num";
       const cls = !my ? "none" : my.ok || (num && my.pts) ? "ok" : "no";
-      const head = !my ? "Too slow!" : my.frozen && (my.ok || my.place <= 3) ? "Frozen! No points" : num ? (my.place === 1 ? "Closest guess!" : my.place <= 3 ? `${ord(my.place)} closest!` : "Not close enough!") : my.ok ? "Correct!" : "Not quite!";
+      const head = my && my.author ? "Your question!" : !my ? "Too slow!" : my.frozen && (my.ok || my.place <= 3) ? "Frozen! No points" : num ? (my.place === 1 ? "Closest guess!" : my.place <= 3 ? `${ord(my.place)} closest!` : "Not close enough!") : my.ok ? "Correct!" : "Not quite!";
       app.innerHTML = `${bar()}<section class="screen"><div class="result ${cls}">
         <div class="h">${head}</div>
-        ${my && my.pts ? `<div class="p">+${my.pts}</div>` : ""}
+        ${my && my.pts ? `<div class="p">${s.wheel ? (s.wheel.won ? "You win the game!" : my.pts >= 1000 ? "You won a piece!" : "That colour is already full") : `+${my.pts}`}</div>` : ""}
         ${num ? `<div>${my ? `You said <b>${esc(my.value)}</b>. ` : ""}The answer was <b>${esc(s.correctText)}</b></div>` : my && my.ok ? (s.streak >= 2 ? `<div>${s.streak} in a row 🔥</div>` : "") : `<div>The answer was <b>${esc(s.correctText)}</b></div>`}
         ${s.wagerRes ? `<div>Gamble: <b>${s.wagerRes > 0 ? "+" : ""}${s.wagerRes}</b></div>` : ""}
       </div>
-      <p class="lead">You're <b>${ord(s.rank)}</b> of ${s.of} with ${s.score} points.</p>${reacts()}</section>`;
+      ${s.wheel ? wheelSvg(s.wheel.w, true) : ""}${s.wheel && s.wheel.winner && !s.wheel.won ? `<p class="lead"><b>${esc(s.wheel.winner)} got the final question and wins!</b></p>` : `<p class="lead">You're <b>${ord(s.rank)}</b> of ${s.of} with ${s.wheel ? `${piecesOf(s.wheel.w)} of 12 pieces` : `${s.score} points`}.</p>`}${reacts()}</section>`;
       bindReacts();
       const good = my && (my.ok || (num && my.pts));
       if (phaseChanged) { if (good) { Sound.play("right"); confetti(50); } else Sound.play("wrong"); if (navigator.vibrate) try { navigator.vibrate(good ? 60 : [40, 60, 40]); } catch {} }
@@ -1788,8 +1998,8 @@ const Player = (() => {
     } else if (s.phase === "final") {
       const top = s.top || [];
       app.innerHTML = `${bar()}<section class="screen"><div class="huge-emoji" aria-hidden="true">${s.rank === 1 ? "🏆" : s.rank <= 3 ? "🥳" : TH().emoji}</div>
-        <h1 class="big">${s.rank === 1 ? "You won!" : `You came ${ord(s.rank)}!`}</h1>
-        <p class="lead">${s.score} points out of ${s.of} player${s.of === 1 ? "" : "s"}.</p>
+        <h1 class="big">${s.wheel && s.wheel.baron ? `${esc(s.wheel.host)} wins!` : s.rank === 1 ? "You won!" : `You came ${ord(s.rank)}!`}</h1>
+        <p class="lead">${s.wheel ? `${s.wheel.baron ? `Time ran out. ${s.rank === 1 ? "You came closest, with" : `You came ${ord(s.rank)} of ${s.of}, with`}` : "You collected"} ${piecesOf(s.wheel.w)} of 12 pieces.` : `${s.score} points out of ${s.of} player${s.of === 1 ? "" : "s"}.`}</p>
         ${s.teamWin ? `<p class="lead">${s.teamWin === "draw" ? "The teams tied!" : s.teamWin === s.team ? `Your team, the ${esc(s.team)}, won!` : `Team ${esc(s.teamWin)} won the team prize.`}</p>` : ""}
         <div class="card" style="text-align:center">${top.map((t, i) => `<div style="font-weight:800;font-size:20px">${["🥇", "🥈", "🥉"][i]} ${esc(t.name)} <span style="opacity:.7">${t.score}</span></div>`).join("")}</div>
         ${s.prize ? `<div class="result ok"><div class="h">🎁 Your prize!</div><div>The host has the secret of where it's hidden.</div></div>` : ""}
@@ -1828,7 +2038,7 @@ const Player = (() => {
     loop();
   }
   function answer(i) {
-    if (!s || s.phase !== "question" || (s.my && s.my.choice >= 0)) return;
+    if (!s || s.phase !== "question" || s.q.mine || (s.my && s.my.choice >= 0 && s.my.choice !== null)) return;
     if (deadline - performance.now() < -500) return;
     Sound.play("tap");
     s.my = { choice: i }; render(s);
@@ -1878,7 +2088,8 @@ const Watch = (() => {
     d.querySelectorAll("*").forEach(x => { for (const a of [...x.attributes]) if (/^on/i.test(a.name) || /^(src|href|xlink:href|srcset|action|formaction)$/i.test(a.name) && !okSrc(a.value) || a.name === "style" && /url\(/i.test(a.value)) x.removeAttribute(a.name); });
     return d.body.innerHTML;
   }
-  let shown = "";
+  let shown = "", clk = null;
+  setInterval(() => { const el = $("#wclock"); if (mode === "watch" && el && clk && !clk.off) el.textContent = clockText(clk.end - performance.now()); }, 1000);
   function onData(m) {
     if (!m || typeof m !== "object") return;
     if (m.t === "view") {
@@ -1887,6 +2098,7 @@ const Watch = (() => {
       app.innerHTML = html; app.classList.toggle("still", shown === key); shown = key; // entrance animations play once, not on every update
       document.querySelectorAll("body > .picpop").forEach(x => x.remove()); const p = app.querySelector(".picpop"); if (p) document.body.append(p);
       paintInk($("#ink"), ink); Media.fill();
+      clk = m.clock ? { end: performance.now() + m.clock.left, off: m.clock.off } : null;
       if (m.limit) { end = performance.now() + m.left; limit = m.limit; tick(); }
     } else if (m.t === "media") Media.put(m);
     else if (m.t === "wait") say("Waiting for the host to let this screen in", "dots");
@@ -1914,7 +2126,9 @@ const Watch = (() => {
 window.__qn = { Host, Player, Sound };
 if (typeof Peer === "undefined") { app.innerHTML = `<section class="screen"><h1 class="logo">Quiz Night</h1><p class="lead">Couldn't load the game. Check your internet connection and reload the page.</p></section>`; }
 else if (location.hash.startsWith("#league=")) leaguePage(League.fromText(location.hash));
+else if (location.hash.startsWith("#qs=")) questionsPage();
 else if (params.get("host") === "1") Host.start();
+else if (params.get("ask") === "1") { home(); writeQuestion(); }
 else home();
-addEventListener("hashchange", () => { if (!mode && location.hash.startsWith("#league=")) leaguePage(League.fromText(location.hash)); });
+addEventListener("hashchange", () => { if (!mode && location.hash.startsWith("#league=")) leaguePage(League.fromText(location.hash)); if (!mode && location.hash.startsWith("#qs=")) questionsPage(); });
 })();
