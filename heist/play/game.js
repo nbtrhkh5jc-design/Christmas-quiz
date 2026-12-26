@@ -2,7 +2,7 @@
 "use strict";
 {
 /* the live link to everyone's phones. The version without one (claude.ai) uses the stand-in and works as it always did */
-const Live = window.LiveHost || Object.freeze({ off: true, by: null, has: () => false, any: () => false, card: () => () => {}, board() {}, pad() {}, send() {}, big() {}, clear() {} });
+const Live = window.LiveHost || Object.freeze({ off: true, by: null, has: () => false, any: () => false, card: () => () => {}, board() {}, pad() {}, send() {}, big() {}, clear() {}, say() {} });
 const FINALE = 18; // minutes kept back for the confessions, the vault, the treasure, the last bets and the countdown
 const ROLES = { adult: "Adult", teen: "Teen", kid: "Child" };
 let S = null, gen = 0;
@@ -92,7 +92,7 @@ function joined(id, m) {
   if (S && !$("#table").hidden) {
     let p = S.players.find(x => x.pid === id); const free = S.players.filter(x => !Live.has(x));
     if (!p) p = m.seat && free.find(x => x.name === m.seat) || free.find(x => same(x.name, name)); if (!p) return Live.reply(id, { t: "pick", names: free.map(x => x.name) });
-    p.pid = id; save(); Live.reply(id, { t: "hi", name: p.name, game: true }); sendSecrets(p); Live.sync(p); render(); return;
+    p.pid = id; save(); Live.reply(id, { t: "hi", name: p.name, game: true }); sendSecrets(p); Live.sync(p); if (kept && m.pic !== kept.id) sendKeepsake(p); render(); return;
   }
   if (!$("#name0")) return; let i = pids.indexOf(id); const known = i >= 0; if (m.t === "back") return seatMarks();
   const free = [0, 1, 2, 3].filter(k => !(pids[k] && Live.online(pids[k]) && pids[k] !== id));
@@ -102,7 +102,26 @@ function joined(id, m) {
 }
 function sendSecrets(p) { if (p.q?.own) Live.send(p, { t: "secrets", d: playerLink(p).split("#")[1], el: S.el, half: S.missions === 2 }); }
 /* clues cracked on a phone open the lock here by themselves */
+/* photos taken on the phones. They stay on this device: the newest are kept in case the page is reloaded */
+let shots = [], kept = null;
+function gotPhoto(p, m) {
+  const d = String(m.d || ""), id = String(m.id || "").slice(0, 20); if (!id || d.length > 4e5 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(d)) return; Live.send(p, { t: "got", id }); if (shots.some(x => x.id === id)) return;
+  shots.push({ id, n: p.name, d }); if (shots.length > 40) shots.shift(); Snd.play("bing");
+  if ($("#gal")) $("#gal").refresh(); else { let room = 13e5; const keep = shots.slice().reverse().filter(x => (room -= x.d.length) > 0).reverse(); store.set("photos", keep); }
+  if (document.querySelector(".arena")) return; $("#snap")?.remove(); const f = document.createElement("figure"), i = new Image(), c = document.createElement("figcaption"); f.id = "snap"; i.src = d; i.alt = ""; c.textContent = `Photo by ${p.name}`; f.append(i, c); document.body.append(f); setTimeout(() => f.remove(), 2800);
+}
+/* a few from each person, newest first, until someone chooses for themselves */
+function bestShots(n) { const by = new Map(); shots.slice().reverse().forEach(x => by.set(x.n, [...(by.get(x.n) || []), x])); const out = []; for (let i = 0; out.length < n && i < shots.length; i++) for (const l of by.values()) if (l[i] && out.length < n) out.push(l[i]); return shots.filter(x => out.includes(x)); }
+const saveKeep = r => store.set("keepsakes", [...keeps().filter(k => k.at !== r.at).map(k => ({ ...k, photos: undefined })), r].slice(-10)); // only the newest keeps its photos, so the device doesn't fill up
+function gallery(rec) {
+  const g = $("#gal"); let mine = null;
+  g.refresh = () => { const on = mine || bestShots(6); rec.photos = on.map(x => x.d); saveKeep(rec); g.hidden = !shots.length; g.innerHTML = `<h3>Photos for the keepsake</h3><p>Tap to choose up to six.</p><div class="thumbs">${shots.map((x, i) => `<button data-s="${i}" aria-pressed="${on.includes(x)}" aria-label="Photo ${i + 1}, by ${esc(x.n)}"><img src="${x.d}" alt=""></button>`).join("")}</div>`;
+    g.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { const x = shots[b.dataset.s]; mine = on.includes(x) ? on.filter(y => y !== x) : on.length < 6 ? [...on, x] : on; mine = shots.filter(y => mine.includes(y)); g.refresh(); }); };
+  g.refresh();
+}
+function sendKeepsake(p) { if (kept) Live.send(p, { t: "keep", id: kept.id, d: kept.d }); }
 function phoneSays(p, m) {
+  if (m.t === "photo") return gotPhoto(p, m);
   if (m.t === "ink") return ink?.p === p && ink.go(m);
   if (m.t === "codes" && p.q?.own && Array.isArray(m.c)) while (p.q.step < 5) { const c = String(m.c[p.q.step] || ""), h = [0, 1, 2, 3].find(k => proof(p.q.seed, p.q.step, k) === c); if (h === undefined) break; crack(p, h); float(p.q.step > 4 ? `${p.name} opened a lock!` : `${p.name} cracked clue ${p.q.step}`); Snd.play("bing"); }
 }
@@ -140,7 +159,7 @@ function familyEditor() {
 }
 const sentCount = x => { const many = (n, a) => n ? [`${n} ${a}${n === 1 ? "" : "s"}`] : [], l = [...many(x.q?.length, "question"), ...many(x.d?.length, "dare"), ...many(x.f?.length, "forfeit"), ...(x.g?.length ? [x.g.length === 1 ? "1 bit of gossip" : x.g.length + " bits of gossip"] : [])]; return l.join(", ") || "nothing yet"; };
 const BACKUP = ["names", "roles", "family", "sent", "gossip", "owndares", "ownforfeits", "prize1", "prize2", "treasure", "voicepick", "used", "keepsakes"];
-const backupCode = () => makeCode("B", Object.fromEntries(BACKUP.map(k => [k, store.get(k, null)]).filter(([, v]) => v != null)));
+const backupCode = () => makeCode("B", Object.fromEntries(BACKUP.map(k => [k, k === "keepsakes" ? keeps().map(r => ({ ...r, photos: undefined })) : store.get(k, null)]).filter(([, v]) => v != null)));
 async function copy(text, box) { try { await navigator.clipboard.writeText(text); return true; } catch {} try { box.focus(); box.select(); box.setSelectionRange(0, text.length); return document.execCommand("copy"); } catch { return false; } }
 /* what someone wrote on their own phone, tidied up and kept hidden */
 function bringIn(o) {
@@ -407,7 +426,7 @@ const squares = {
 };
 
 /* ---- the Count's visits ---- */
-async function entrance() { const d = document.createElement("div"); d.id = "dark"; d.textContent = "BONG!"; document.body.append(d); Snd.play("bong"); await sleep(1000); d.remove(); }
+async function entrance() { Live.say({ t: "count" }); const d = document.createElement("div"); d.id = "dark"; d.textContent = "BONG!"; document.body.append(d); Snd.play("bong"); await sleep(1000); d.remove(); }
 async function timedPop() {
   S.next = S.el + 6 + Math.random() * 2.5; if (S.rule) { S.rule = ""; render(); }
   if (!S.queue.length) S.queue = makeQueue(S.players.length, true);
@@ -773,7 +792,7 @@ async function secondHalf() {
 /* ---- turns ---- */
 let popWaiter = null, idle = false; // idle: waiting for a tap beside the board, so it is safe to open a card
 async function begin(resumed) {
-  const g = ++gen; Live.clear(); S.pause = false; S.over = false; table(); keepAwake();
+  const g = ++gen; Live.clear(); S.pause = false; S.over = false; kept = null; shots = resumed ? store.get("photos", []) : []; if (!resumed) store.del("photos"); table(); keepAwake();
   if (!resumed) { await entrance(); await ask({ type: "count", title: "The Count has stolen midnight", say: fill(COUNT.hello, ctx(P())), html: `<p class="big">Win sparks on the board. If the family has ${goal()} between you when the clock strikes, the fireworks light and midnight is saved.</p><p>Most sparks wins the night. The winner: ${esc(store.get("prize1", "Chooses the New Year's Day film"))}. Last place: ${esc(store.get("prize2", "Makes the hot chocolates"))}.</p>`, btns: [{ t: "Take it back!", c: "gold" }] }); }
   while (alive(g)) {
     if (S.el >= S.len) return finale(g);
@@ -842,13 +861,14 @@ function end(w, won) {
   const F = $("#full"), rank = S.players.slice().sort((a, b) => b.sparks - a.sparks), tied = rank.filter(p => p.sparks === rank[0].sparks);
   const aw = [["dare", "Daredevil", "Dares done"], ["q", "Brainbox", "Questions right"], ["forfeit", "Best sport", "Forfeits done"], ["duel", "Duel champion", "Duels won"], ["late", "Last-minute hero", "Sparks won in the final stretch"], ["mission", "Master spy", "Secret missions done"], ["lock", "Escape artist", "Clues cracked"], ["pass", "Chief chicken", "Passes used"], ["emoji", "Emoji expert", "Emoji puzzles solved"], ["traitor", "The Count's traitor", ""]].map(([k, t, l]) => { const p = by(o => o.st[k] || 0); return p.st[k] ? [t, p.name, l ? `${l}: ${p.st[k]}` : "Working for him since half-time"] : null; }).filter(Boolean);
   const title = tied.length > 1 ? `${tied.map(p => p.name).join(" and ")} share it!` : `${w.name} wins the night!`;
-  const rec = { at: Date.now(), title, won, scores: rank.map(p => [p.name, p.sparks, p.tok]), awards: aw, capsule: S.capsule }; store.set("keepsakes", [...keeps(), rec].slice(-10));
+  const rec = { at: Date.now(), title, won, scores: rank.map(p => [p.name, p.sparks, p.tok]), awards: aw, capsule: S.capsule }; store.del("photos"); saveKeep(rec);
   F.innerHTML = `<div class="end"><h1>${esc(title)}</h1><p style="text-align:center">${won ? "The fireworks are lit and midnight is saved." : "That shout did it. The Count dropped midnight and ran."}</p><div class="podium">${rank.map((p, i) => `<div class="pl ${i ? "" : "on"}">${token(p.tok)}<span><strong>${esc(p.name)}</strong></span><b>${p.sparks}</b></div>`).join("")}</div>
   <div class="prizes"><p><b>${esc(tied.map(p => p.name).join(" and "))}:</b> ${esc(store.get("prize1", "Chooses the New Year's Day film"))}</p>${rank.at(-1).sparks < rank[0].sparks ? `<p><b>${esc(rank.at(-1).name)}:</b> ${esc(store.get("prize2", "Makes the hot chocolates"))}</p>` : ""}</div>
   <div class="two"><section><h3>The Count's awards</h3><ul>${aw.map(([t, n, d]) => `<li><strong>${esc(t)}: ${esc(n)}</strong><br>${esc(d)}</li>`).join("")}</ul></section>${S.capsule.length ? `<section><h3>The time capsule</h3><ul>${S.capsule.map(c => `<li>${esc(c.q)}<br><strong>${esc(c.n)}: ${esc(c.a)}</strong></li>`).join("")}</ul></section>` : ""}</div>
-  <div class="btns"><button class="btn gold" id="keep">Open your keepsake</button><button class="btn plain" id="again">Play again</button><button class="btn plain" id="mn">Count down to the real midnight</button></div></div>`;
+  <section id="gal" hidden></section>
+  <div class="btns"><button class="btn gold" id="keep">${Live.any() ? "Open your keepsake and send it to every phone" : "Open your keepsake"}</button><button class="btn plain" id="again">Play again</button><button class="btn plain" id="mn">Count down to the real midnight</button></div></div>`;
   Live.big("", title, rank.map(p => `${p.name}: ${p.sparks}`)); F.style.placeContent = "start center"; speak(won ? fill(COUNT.won, { winner: tied.length > 1 ? "All of you" : w.name }) : "Argh! My ears! Take it! Take your midnight! Happy New Year. Ugh.");
-  $("#keep").onclick = () => keepsake(rec); $("#again").onclick = () => { F.style.placeContent = ""; setup(); }; $("#mn").onclick = () => midnight();
+  gallery(rec); $("#keep").onclick = () => keepsake(rec); $("#again").onclick = () => { F.style.placeContent = ""; setup(); }; $("#mn").onclick = () => midnight();
 }
 
 /* ---- a keepsake picture of the night, to open again next year ---- */
@@ -857,7 +877,7 @@ async function keepsakeCanvas(r) {
   const W = 1200, M = 70, c = document.createElement("canvas"), x = c.getContext("2d"), D = "Limelight, Didot, Georgia, serif", U = "Figtree, system-ui, sans-serif";
   try { await Promise.race([Promise.all([document.fonts.load("60px Limelight"), document.fonts.load("700 30px Figtree")]), sleep(2500)]); } catch {}
   const img = svg => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); setTimeout(() => ok(null), 2500); i.src = "data:image/svg+xml," + encodeURIComponent(svg.replace("<svg ", `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" `)); });
-  const count = await img(countSVG()), toks = await Promise.all(TOKENS.map((_, i) => img(token(i)))), date = new Date(r.at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
+  const count = await img(countSVG()), toks = await Promise.all(TOKENS.map((_, i) => img(token(i)))), pics = (await Promise.all((r.photos || []).map(d => new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); setTimeout(() => ok(null), 4000); i.src = d; })))).filter(Boolean), date = new Date(r.at).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" });
   const wrap = (t, w) => { const out = [""]; for (let word of String(t).split(/\s+/)) { while (x.measureText(word).width > w) { let n = word.length; while (x.measureText(word.slice(0, n)).width > w) n--; out.push(word.slice(0, n)); word = word.slice(n); } const l = out.at(-1), j = l ? l + " " + word : word; x.measureText(j).width > w ? out.push(word) : out[out.length - 1] = j; } return out.filter(Boolean); };
   const paint = real => {
     let y = 0; const text = (t, X, f, col, w, lh) => { x.font = f; x.fillStyle = col; for (const l of wrap(t, w)) { if (real) x.fillText(l, X, y); y += lh; } };
@@ -866,6 +886,10 @@ async function keepsakeCanvas(r) {
     y = 80; text("The midnight heist", M, `82px ${D}`, "#fff0d2", 720, 88); y += 8; text(date, M, `700 34px ${U}`, "#ffcf5c", 720, 44); y += 6; text(r.title + (r.won ? " The fireworks were lit and midnight was saved." : " One enormous shout saved midnight."), M, `500 30px ${U}`, "#fff0d2", 700, 40);
     y = Math.max(y + 30, 400);
     r.scores.forEach(([n, s, t], i) => { box(M, y, W - 2 * M, 84, i ? "#0b4a50" : "#ffcf5c"); if (real) { if (toks[t]) x.drawImage(toks[t], M + 16, y + 10, 64, 64); x.fillStyle = i ? "#fff0d2" : "#352300"; x.font = `800 36px ${U}`; x.fillText(n, M + 100, y + 23); x.font = `46px ${D}`; x.textAlign = "right"; x.fillText(s, W - M - 28, y + 18); x.textAlign = "left"; } y += 96; });
+    if (pics.length) {
+      y += 24; text("The night in pictures", M, `48px ${D}`, "#fff0d2", 1000, 66); const cols = [1, 1, 2, 3, 2, 3, 3][pics.length], w = (W - 2 * M - 20 * (cols - 1)) / cols, h = cols === 1 ? w * .75 : w;
+      pics.forEach((p, i) => { if (!real) return; const X = M + (i % cols) * (w + 20), Y = y + Math.floor(i / cols) * (h + 20), k = Math.max(w / p.width, h / p.height), sw = w / k, sh = h / k; x.fillStyle = "#fff"; x.fillRect(X, Y, w, h); x.drawImage(p, (p.width - sw) / 2, (p.height - sh) * .4, sw, sh, X + 8, Y + 8, w - 16, h - 16); }); y += Math.ceil(pics.length / cols) * (h + 20);
+    }
     const half = (W - 2 * M - 24) / 2;
     if (r.awards.length) { y += 24; text("The Count's awards", M, `48px ${D}`, "#fff0d2", 1000, 66); for (let i = 0; i < r.awards.length; i += 2) { const top = y; let low = y; const draw = (paintIt, j, h) => { const [t, n, d] = r.awards[j], X = M + (j % 2) * (half + 24); if (paintIt) box(X, top, half, h, "#0b4a50"); const was = real; real = paintIt; y = top + 20; text(`${t}: ${n}`, X + 24, `800 28px ${U}`, "#fff0d2", half - 48, 36); text(d, X + 24, `500 25px ${U}`, "#cfe6dc", half - 48, 34); real = was; low = Math.max(low, y + 16); }; const js = [i, i + 1].filter(j => j < r.awards.length); js.forEach(j => draw(false, j)); if (real) js.forEach(j => draw(true, j, low - top)); y = low + 16; } }
     if (r.capsule.length) { y += 24; text("What we said would happen", M, `48px ${D}`, "#fff0d2", 1000, 60); text("Tick the ones that came true.", M, `500 27px ${U}`, "#ffcf5c", 1000, 50); for (const p of r.capsule) { const top = y, go = () => { y = top + 22; text(p.q, M + 100, `500 27px ${U}`, "#4a3d22", W - 2 * M - 130, 36); text(`${p.n}: ${p.a}`, M + 100, `800 32px ${U}`, "#08282c", W - 2 * M - 130, 42); y += 18; }; const was = real; real = false; go(); real = was; if (real) { box(M, top, W - 2 * M, y - top, "#fff0d2"); x.strokeStyle = "#08282c"; x.lineWidth = 5; x.strokeRect(M + 28, top + 28, 44, 44); go(); } y += 16; } }
@@ -877,7 +901,8 @@ async function keepsake(r) {
   if ($("#keepv")) return; const F = document.createElement("div"); F.id = "keepv"; F.innerHTML = `<div><h1>Your keepsake</h1><p class="big">Press and hold the picture, then choose Save to Photos.</p><p id="kmsg" role="status">Drawing it now...</p><div class="btns"><button class="btn gold" id="ksave" hidden>Save the picture</button><button class="btn plain" id="kback">Close</button></div></div>`; document.body.append(F);
   const done = new Promise(ok => { F.querySelector("#kback").onclick = () => { F.remove(); ok(); }; }), msg = F.querySelector("#kmsg");
   try {
-    const c = await keepsakeCanvas(r), i = new Image(); i.alt = `${r.title} ${r.scores.map(([n, s]) => `${n} ${s}`).join(", ")}. ${r.capsule.map(p => `${p.q} ${p.n}: ${p.a}`).join(" ")}`; i.src = c.toDataURL("image/png"); F.firstChild.append(i); msg.textContent = r.sample ? "This one is just an example." : "Save it somewhere safe. This iPad may clear its own copy before next year.";
+    const c = await keepsakeCanvas(r), i = new Image(); i.alt = `${r.title} ${r.scores.map(([n, s]) => `${n} ${s}`).join(", ")}. ${r.capsule.map(p => `${p.q} ${p.n}: ${p.a}`).join(" ")}`; i.src = c.toDataURL("image/png"); F.firstChild.append(i); if (S && Live.any()) { kept = { id: Date.now(), d: c.toDataURL("image/jpeg", .75) }; S.players.forEach(sendKeepsake); }
+    msg.textContent = r.sample ? "This one is just an example." + (kept ? " It's on everyone's phone too." : "") : kept ? "It's on everyone's phone too. Save it somewhere safe, because this iPad may clear its own copy before next year." : "Save it somewhere safe. This iPad may clear its own copy before next year.";
     window.claude?.use?.("downloads").then(d => { const b = F.querySelector("#ksave"); if (!d) return; b.hidden = false; b.onclick = async () => { try { await d.save({ filename: "midnight-heist-keepsake.png", data: await new Promise(k => c.toBlob(k, "image/png")) }); msg.textContent = "Saved."; } catch { msg.textContent = "That didn't save. Press and hold the picture instead."; } }; }).catch(() => {});
   } catch (e) { console.error(e); msg.textContent = "The picture couldn't be drawn. Take a screenshot of the results instead."; }
   return done;
@@ -889,7 +914,7 @@ async function practice() {
   if (players.length < 2) { $("#serr").textContent = "You need at least two players."; return; }
   Snd.on(); unlockVoice(); if (nm.some(Boolean)) { store.set("names", nm); store.set("roles", rl); } store.sand = new Map();
   S = upgrade({ players, turn: 0, turns: 0, el: 0, len: 10, endAt: 0, next: 1e9, queue: [], rule: "", half: true, late: false, seen: [], capsule: [], practice: true, bribed: true, tantrum: true });
-  const g = ++gen; Live.clear(); S.pause = false; S.over = false; table(); keepAwake(); let n = 0; const parts = 8;
+  const g = ++gen; Live.clear(); S.pause = false; S.over = false; kept = null; shots = []; table(); keepAwake(); let n = 0; const parts = 8;
   const part = async (t, html) => { n++; const v = await ask({ type: "all", title: `${n} of ${parts}: ${t}`, html, btns: [{ t: "Show me", v: 1, c: "gold" }, { t: "Skip this", v: 0, c: "plain" }] }); return v && alive(g); };
   const go = async (i, pos, dice) => { S.turn = i % players.length; P().pos = pos; S.dice = [dice]; render(); await turn(g); S.turns++; };
   await entrance(); await ask({ type: "count", title: "A quick practice", say: "Practising? How sweet. It won't help you. I have been wicked for three hundred years.", html: big("This shows you the main parts of the game in about ten minutes.") + "<p>The cards are made up, so your real ones stay a surprise. Nothing here is saved. If you can hear the Count, the sound is working.</p>", btns: [{ t: "Let's go", c: "gold" }] }); if (!alive(g)) return;
@@ -906,7 +931,7 @@ async function practice() {
   if (await part("AirPlay", big("If someone can't use their own screen, the game asks you to turn AirPlay off first.") + "<p>If the TV is on, try it now.</p>")) { const was = onTV(); store.set("tv", true); await tvOff("Somebody is"); await tvOn(); store.set("tv", was); } if (!alive(g)) return;
   if (await part("The finale", big("When the clock runs out, you open the vault, bet on one last question and count down to midnight. Here's a short version."))) {
     S.turn = 0; S.over = true; render(); if (await askQ(P(), "The final question", `${P().name} is playing for 3 sparks.`)) gain(P(), 3); if (!alive(g)) return;
-    if (!await strike(g, 5, "See an example keepsake")) return; await keepsake({ at: Date.now(), sample: true, won: true, title: `${players[0].name} wins the night!`, scores: players.map((p, i) => [p.name, 40 - i * 7, p.tok]), awards: [["Daredevil", players[1].name, "Dares done: 5"], ["Brainbox", players[0].name, "Questions right: 9"]], capsule: [{ q: "What's the best thing that will happen next year?", n: players[1].name, a: "This is where your predictions will go." }] });
+    if (!await strike(g, 5, "See an example keepsake")) return; await keepsake({ at: Date.now(), sample: true, photos: bestShots(6).map(x => x.d), won: true, title: `${players[0].name} wins the night!`, scores: players.map((p, i) => [p.name, 40 - i * 7, p.tok]), awards: [["Daredevil", players[1].name, "Dares done: 5"], ["Brainbox", players[0].name, "Questions right: 9"]], capsule: [{ q: "What's the best thing that will happen next year?", n: players[1].name, a: "This is where your predictions will go." }] });
   }
   if (alive(g)) { setup(); await ask({ type: "all", title: "Practice over", html: big("That's everything you need. Nothing from the practice was saved."), btns: [{ t: "Back to the start", c: "gold" }] }); }
 }

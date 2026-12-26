@@ -5,9 +5,34 @@ if (window.JOINING) {
   const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, keep = () => { try { localStorage.setItem("heist_live", JSON.stringify(me)); } catch {} };
   const me = { pid: Math.random().toString(36).slice(2, 12), code: "", name: "", role: "adult", ...read("heist_live") }, asked = (/^#join=([A-Za-z]{4})/.exec(location.hash) || [])[1]?.toUpperCase();
   const ROLES = { adult: "Adult", teen: "Teenager", kid: "Child" };
+  const quiet = () => { try { return localStorage.getItem("heist_quiet") === "1"; } catch { return false; } };
   let link = null, tab = "game", fresh = false, seat = "", V = blank(), padAt = 0, spawnT = 0, lit = "", wl = null;
   function blank() { return { pub: { id: 0 }, priv: { id: 0 }, pad: { id: 0 }, act: null, big: null, hi: null }; }
   mine.hidden = true; box.hidden = false;
+
+  /* ---- sounds: phones only allow them after a tap ---- */
+  let ac = null; const TUNES = { turn: [[660, 0], [880, .14], [1175, .28]], crack: [[523, 0], [659, .1], [784, .2], [1047, .3]], count: [[196, 0, 1.3], [98, 0, 1.6]], snap: [[1400, 0], [900, .07]] };
+  const unlock = () => { try { ac ||= new (window.AudioContext || window.webkitAudioContext)(); if (ac.state !== "running") ac.resume(); } catch {} }; addEventListener("pointerup", unlock); addEventListener("click", unlock);
+  function chime(k) { window.lastChime = k; if (quiet() || ac?.state !== "running" || document.hidden) return; const t = ac.currentTime + .02; for (const [f, at, len = .35] of TUNES[k]) { const o = ac.createOscillator(), g = ac.createGain(); o.type = k === "count" ? "sine" : "triangle"; o.frequency.value = f; g.gain.setValueAtTime(0, t + at); g.gain.linearRampToValueAtTime(.35, t + at + .015); g.gain.exponentialRampToValueAtTime(.001, t + at + len); o.connect(g).connect(ac.destination); o.start(t + at); o.stop(t + at + len + .05); } }
+
+  /* ---- photos: made smaller here, then sent until the iPad says it has them ---- */
+  const queue = new Map(); let note = "";
+  async function photo(file) {
+    if (!file) return; const say = t => { note = t; paint(); }; say("Getting your photo ready...");
+    try {
+      const u = URL.createObjectURL(file), i = new Image(); await new Promise((ok, no) => { i.onload = ok; i.onerror = no; i.src = u; }); const k = Math.min(1, 760 / Math.max(i.naturalWidth, i.naturalHeight)), c = document.createElement("canvas"); c.width = Math.round(i.naturalWidth * k); c.height = Math.round(i.naturalHeight * k); c.getContext("2d").drawImage(i, 0, 0, c.width, c.height); URL.revokeObjectURL(u);
+      const x = { id: Math.random().toString(36).slice(2, 12), d: c.toDataURL("image/jpeg", .65), n: 0 }; queue.set(x.id, x); say("Sending your photo..."); push(x);
+    } catch { say("That photo didn't work. Try another one."); }
+  }
+  const push = x => { link?.send({ t: "photo", id: x.id, d: x.d }); x.at = Date.now(); };
+  setInterval(() => { for (const x of queue.values()) if (live.on && Date.now() - x.at > 9000) { if (++x.n > 6) { queue.delete(x.id); note = "Your photo didn't reach the iPad. Try again."; paint(); } else push(x); } }, 2000);
+
+  /* ---- the finished keepsake ---- */
+  let pic = read("heist_keepsake");
+  function showPic() {
+    document.getElementById("pic")?.remove(); const v = document.createElement("div"); v.id = "pic"; v.innerHTML = `<h1>Your keepsake</h1><p>Press and hold the picture, then choose Save to Photos.</p><div class="btns"><button id="psave" hidden>Save or share it</button><button class="plain" id="pclose">Close</button></div><img alt="Tonight's results, photos and predictions">`; v.querySelector("img").src = pic.d; document.body.append(v); v.querySelector("#pclose").onclick = () => v.remove();
+    try { const b = Uint8Array.from(atob(pic.d.split(",")[1]), c => c.charCodeAt(0)), f = new File([b], "midnight-heist-keepsake.jpg", { type: "image/jpeg" }); if (navigator.canShare?.({ files: [f] })) { const s = v.querySelector("#psave"); s.hidden = false; s.onclick = () => navigator.share({ files: [f] }).catch(() => {}); } } catch {}
+  }
 
   /* ---- joining ---- */
   function form(err = "") {
@@ -20,15 +45,19 @@ if (window.JOINING) {
   const awake = async () => { try { if (!wl || wl.released) wl = await navigator.wakeLock.request("screen"); } catch {} };
   function go() {
     link?.end(); V = blank(); box.innerHTML = `<h1>The midnight heist</h1><section><p class="big">Joining the game...</p></section>`; awake();
-    link = Link.player(me.code, () => ({ t: "join", pid: me.pid, name: me.name, role: me.role, fresh, seat, wrote: wrote() }), { msg, status: s => { if (s === "none") { link.end(); link = null; return form("We can't find that game. Check the letters on the iPad, and that the game is open there."); } if (live.on !== (s === "on")) { live.on = s === "on"; paint(); } } });
+    link = Link.player(me.code, () => ({ t: "join", pid: me.pid, name: me.name, role: me.role, fresh, seat, pic: pic?.id, wrote: wrote() }), { msg, status: s => { if (s === "none") { link.end(); link = null; return form("We can't find that game. Check the letters on the iPad, and that the game is open there."); } if (live.on !== (s === "on")) { live.on = s === "on"; paint(); } } });
   }
-  const live = { on: true, half: false, codes: c => link?.send({ t: "codes", c }) }; Secrets.live(live);
+  const live = { on: true, half: false, codes: (c, now) => { link?.send({ t: "codes", c }); if (now) chime("crack"); } }; Secrets.live(live);
 
   /* ---- messages from the iPad ---- */
   function msg(m) {
     if (m.t === "pick") { box.innerHTML = `<h1>Which one are you?</h1><section>${m.names.length ? m.names.map((n, i) => `<button data-i="${i}">${esc(n)}</button>`).join("") : `<p class="big">Everyone in this game already has a phone.</p>`}<button class="plain" id="back">Go back</button></section>`; box.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { seat = m.names[b.dataset.i]; if (seat) me.name = seat; keep(); link.send({ t: "join", pid: me.pid, name: me.name, role: me.role, seat, wrote: wrote() }); }); $("#back").onclick = () => { link?.end(); link = null; form(); }; return; }
     if (m.t === "hi") { fresh = false; seat = ""; if (m.name) { me.name = m.name; keep(); } if (!m.game) { V = blank(); tab = "game"; hasSecrets = false; } V.hi = m; return paint(); }
     if (m.t === "secrets") { hasSecrets = true; Secrets.set(m.d, m.half); return paint(); }
+    if (m.t === "count") return chime("count");
+    if (m.t === "got") { if (queue.delete(m.id)) { chime("snap"); note = "Your photo is on the iPad."; paint(); setTimeout(() => { if (/is on the iPad/.test(note)) { note = ""; paint(); } }, 4000); } return; }
+    if (m.t === "keep") { if (!/^data:image\/jpeg;base64,/.test(m.d) || pic?.id === m.id) return; pic = { id: m.id, d: m.d }; try { localStorage.setItem("heist_keepsake", JSON.stringify(pic)); } catch {} showPic(); return paint(); }
+    if (m.t === "act" && m.mine && /id="roll"/.test(m.html) && !(V.act?.mine && V.act.html)) chime("turn");
     if (!["pub", "priv", "pad", "act", "big"].includes(m.t)) return; V[m.t] = m;
     if (m.t === "pub" && (m.id || m.shut)) V.big = null; if (m.t === "pad" && m.id && V.padSeen !== m.id) { V.padSeen = m.id; lit = ""; }
     if (m.t === "priv" && m.id || m.t === "pad" && m.id || m.t === "big") tab = "game"; paint();
@@ -55,13 +84,14 @@ if (window.JOINING) {
   }
   function paint() {
     if (!V.hi) return; pad(); const n = now(), sec = hasSecrets && tab === "mine";
-    if (!$("#game")) { box.className = "on"; box.innerHTML = `<div class="bar1"><span id="who"></span><span><b id="sp"></b></span></div><p class="lostbar" id="lost" role="status" hidden>Lost the iPad for a moment. Reconnecting...</p><div class="tabs" role="tablist"><button role="tab" id="tg">Game</button><button role="tab" id="tm">My secrets</button></div><div id="law"></div><div id="game"></div><div id="art"></div>`; $("#tg").onclick = () => { tab = "game"; paint(); scrollTo(0, 0); }; $("#tm").onclick = () => { tab = "mine"; paint(); scrollTo(0, 0); }; $("#game").addEventListener("click", tapped); $("#game").addEventListener("pointerdown", e => { const b = e.target.closest(".pad"); if (b && !b.closest(".locked")) send(b); }); }
+    if (!$("#game")) { box.className = "on"; box.innerHTML = `<div class="bar1"><span id="who"></span><span class="tools"><b id="sp"></b><button id="qt"></button></span></div><p class="lostbar" id="lost" role="status" hidden>Lost the iPad for a moment. Reconnecting...</p><div class="tabs" role="tablist"><button role="tab" id="tg">Game</button><button role="tab" id="tm">My secrets</button></div><div id="law"></div><div id="game"></div><div id="art"></div><div id="extra"><p class="wait" id="note" role="status"></p><label class="shot" id="shot">Take a photo for the keepsake<input type="file" accept="image/*" capture="environment"></label><button class="plain" id="pk">Open your keepsake</button></div>`; $("#shot input").onchange = e => { const f = e.target.files[0]; e.target.value = ""; photo(f); }; $("#pk").onclick = showPic; $("#qt").onclick = () => { try { localStorage.setItem("heist_quiet", quiet() ? "0" : "1"); } catch {} paint(); if (!quiet()) { unlock(); setTimeout(() => chime("snap"), 100); } }; $("#tg").onclick = () => { tab = "game"; paint(); scrollTo(0, 0); }; $("#tm").onclick = () => { tab = "mine"; paint(); scrollTo(0, 0); }; $("#game").addEventListener("click", tapped); $("#game").addEventListener("pointerdown", e => { const b = e.target.closest(".pad"); if (b && !b.closest(".locked")) send(b); }); }
     $("#who").textContent = V.hi.name || me.name; $("#sp").textContent = V.act && V.hi.game ? `${V.act.sparks} spark${V.act.sparks === 1 ? "" : "s"}` : ""; $("#lost").hidden = live.on; $(".tabs").hidden = !hasSecrets;
     const urgent = n.can && (n.w !== "pub" || V.pub.only); $("#tg").innerHTML = (n.w === "act" ? "Your turn" : "Game") + (sec && urgent ? "<i></i>" : ""); $("#tm").innerHTML = "My secrets" + (!sec && Secrets.waiting ? "<i></i>" : ""); $("#tg").setAttribute("aria-selected", !sec); $("#tm").setAttribute("aria-selected", sec);
     mine.hidden = !sec; $("#game").hidden = sec; const g = $("#game"); g.className = n.can === false ? "locked" : "";
     into(g, (n.note ? `<p class="wait">${esc(n.note)}</p>` : "") + n.html, n.w + n.id); g.dataset.w = n.w; g.dataset.n = n.id;
     const law = V.act?.law && !sec && !V.pub.id && !V.priv.id ? V.act.law : ""; if ($("#law").dataset.t !== law) { $("#law").dataset.t = law; $("#law").innerHTML = law ? `<div class="law"><span>${esc(law)}</span><button id="cg">Caught!</button></div>` : ""; if (law) $("#cg").onclick = () => link.send({ t: "tap", w: "law" }); }
     if ($("#wr")) $("#wr").onclick = () => open("write/", "_blank"); if ($("#nm")) $("#nm").onclick = () => { link?.end(); link = null; form(); };
+    $("#extra").hidden = sec; $("#shot").hidden = !V.hi.game || !!n.art; $("#pk").hidden = !pic || !!n.art; $("#note").textContent = note; const q = quiet(); if ($("#qt").dataset.q !== String(q)) { $("#qt").dataset.q = q; $("#qt").textContent = q ? "🔇" : "🔊"; $("#qt").setAttribute("aria-label", q ? "Turn sounds on" : "Turn sounds off"); }
     art(n.art && !sec ? n.id : 0);
   }
   const send = b => { const g = $("#game"), v = {}; g.querySelectorAll("input,textarea").forEach(i => { if (i.id) v[i.id] = i.value; }); link?.send({ t: "tap", w: g.dataset.w, id: +g.dataset.n, n: +b.dataset.n, v }); };
