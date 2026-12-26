@@ -2,7 +2,7 @@
 <html lang="en-GB">
 <head>
 <meta charset="utf-8">
-<title>Your secrets: The midnight heist</title>
+<title>The midnight heist</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Limelight&family=Figtree:wght@500;700;800&display=swap">
@@ -30,9 +30,36 @@ button.plain{background:#d9ecdf;color:var(--ink);box-shadow:0 5px 0 #8fb3a4}
 summary{font-weight:700;cursor:pointer;min-height:32px}
 .mission ul{margin:0;padding-left:22px;font-weight:700;display:grid;gap:6px}
 .big{font-size:21px;font-weight:700;line-height:1.35}
+/* joined to the iPad's game */
+[hidden]{display:none!important}
+#live{max-width:720px;margin:auto;padding:max(10px,env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));display:grid;gap:12px}
+#live+main:not([hidden]){padding-top:0}#live.on{padding-bottom:12px}
+.join{gap:12px}.join label{font-weight:700;display:grid;gap:4px}select{width:100%;min-height:54px;border-radius:12px;border:2px solid #b9a988;background:#fff;color:var(--ink);padding:8px 12px;font:700 18px var(--ui)}
+#jc{text-transform:uppercase;letter-spacing:.3em;font-size:28px;text-align:center}
+.bar1{display:flex;justify-content:space-between;align-items:center;gap:10px;color:var(--cream);font-weight:700}.bar1 b{font:400 24px/1 var(--display);color:var(--gold)}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}.tabs button{background:#0b4a50;color:var(--cream);box-shadow:none;position:relative}.tabs [aria-selected=true]{background:var(--cream);color:var(--ink)}
+.tabs i{position:absolute;top:8px;right:10px;width:14px;height:14px;border-radius:50%;background:var(--coral);border:2px solid #fff}
+.lostbar{background:var(--gold);border-radius:12px;padding:10px 14px;font-weight:700}
+#game{display:grid;gap:12px}#game .card,.panel{background:var(--cream);border-radius:22px;overflow:hidden;padding:0;display:block}.panel{padding:18px;display:grid;gap:14px}
+.card header{display:flex;align-items:center;gap:12px;padding:12px 18px;background:var(--c,#0b4a50);color:var(--ci,var(--cream))}.card header svg{width:36px;height:36px;flex:none}.card h2{font-size:25px}.card .in{display:grid;gap:14px;padding:16px 18px 20px}
+#game .btn{background:var(--coral);color:#2b0309}#game .btn.gold{background:var(--gold);color:#352300;box-shadow:0 5px 0 #b98a1e}#game .btn.plain{background:#d9ecdf;color:var(--ink);box-shadow:0 5px 0 #8fb3a4}#game .btn.quiet{background:none;color:inherit;border:2px solid;box-shadow:none}button:disabled{opacity:.45}
+.btns,.go,.row{display:grid;gap:14px}.btns .btn{width:100%}.row{grid-template-columns:1fr 1fr}.row small{display:block;font-size:14px}
+.ans{display:grid;gap:10px}#game .ans button{background:var(--sand);color:var(--ink);box-shadow:none;text-align:left}#game .ans button.yes{background:#1d8a64;color:#fff;opacity:1}#game .ans button.no{background:#b22a3c;color:#fff;opacity:1}
+.chips{display:grid;grid-template-columns:1fr 1fr;gap:10px}#game .chip{background:var(--sand);color:var(--ink);box-shadow:none;display:flex;align-items:center;gap:8px;padding:8px 10px;text-align:left;overflow-wrap:anywhere}.chip svg{width:38px;height:38px;flex:none}#game .chip[aria-pressed=true]{background:var(--bg);color:var(--cream)}
+.tim{display:flex;align-items:center;gap:12px;background:var(--sand);border-radius:14px;padding:8px 12px}.tim b{font:400 34px/1 var(--display)}.tim .bar{flex:1;height:12px;border-radius:6px;background:#cdb98d;overflow:hidden}.tim .bar i{display:block;height:100%;background:var(--coral)}.tim button{min-height:44px;font-size:15px;padding:8px 12px}
+.emo{font-size:clamp(44px,15vw,84px);line-height:1.25;text-align:center}.speech{background:var(--plum);color:#fff;border-radius:16px;padding:12px 16px;font-weight:700}
+.clockface{font:400 84px/1 var(--display);text-align:center;font-variant-numeric:tabular-nums}#game .buzz{min-height:120px;font-size:40px;border-radius:26px}.buzzed{font-weight:700}
+.pads{display:grid;grid-template-columns:1fr 1fr;gap:10px}#game .pad{color:var(--ink);box-shadow:none;min-height:100px;display:grid;justify-items:center;align-content:center;opacity:.5;border:5px solid transparent}#game .pad.lit{opacity:1;border-color:var(--ink)}.pad svg{width:42px;height:42px;background:var(--cream);border-radius:50%;padding:4px;box-sizing:content-box}
+.die{width:80px;height:80px;display:block;margin:auto}.way{display:grid;gap:8px;text-align:center}.easel,.card .inks{display:none!important}.res div.win{background:var(--gold)}
+.locked button{pointer-events:none;opacity:.5}.locked .buzz{display:none}.wait{color:var(--cream);font-weight:700;text-align:center}.law{background:#c9a4ff;color:var(--plum);border-radius:14px;padding:10px 14px;display:flex;gap:10px;align-items:center;font-weight:700}.law span{flex:1}.law button{background:var(--plum);color:#fff;box-shadow:none;min-height:46px}
+.huge{font:400 clamp(110px,42vw,240px)/1 var(--display);color:var(--gold);text-align:center;padding-top:8vh}.panel ol{margin:0;padding-left:26px;font-weight:700}
+#art canvas{display:block;width:100%;aspect-ratio:4/3;background:#fff;border-radius:16px;border:3px solid #b9a988;touch-action:none}.inks{display:flex;gap:10px;align-items:center;margin-top:10px}.inks [data-ink]{width:46px;min-height:46px;padding:0;border-radius:50%;box-shadow:none;border:4px solid var(--cream)}.inks [aria-pressed=true]{outline:4px solid var(--gold)}.inks .plain{margin-left:auto;font-size:16px}
+#tap{position:fixed;inset:0;z-index:9;display:grid;align-content:center;justify-items:center;gap:18px;text-align:center;padding:20px;color:var(--ink);touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;font:400 30px/1.15 var(--display)}#tap.hit{filter:brightness(1.2)}#tap .hub{font-size:clamp(48px,15vw,90px);pointer-events:none}#tap .hub small{display:block}#tap b{font-size:64px;font-weight:400;pointer-events:none}#tap span{pointer-events:none}#tap.stop{background:#b22a3c!important;color:#fff}#tap.bong{background:var(--gold)!important}
+#tap .tgt{position:absolute;width:92px;height:92px;font-size:60px;padding:0;background:none;box-shadow:none;touch-action:none}
 </style>
 </head>
 <body>
+<div id="live" hidden></div>
 <main id="app"></main>
 <script>
 /* the few things quests.js needs from the main game */
@@ -42,7 +69,17 @@ const esc = s => String(s).replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";"
 const TYPES = { mid: { name: "Midnight" }, q: { name: "Question" }, dare: { name: "Dare" }, luck: { name: "Lucky" }, all: { name: "Everyone" }, duel: { name: "Duel" }, count: { name: "The Count" }, forfeit: { name: "Forfeit" } };
 const SQUARES = ["mid", "q", "dare", "luck", "all", "q", "count", "dare", "q", "duel", "forfeit", "q", "all", "dare", "luck", "q", "duel", "count", "dare", "q", "all", "forfeit", "q", "luck"];
 </script>
+<script>
+/* a link with secrets in it opens the secrets on their own. Anything else joins the iPad's game */
+{ const h = location.hash.slice(1), at = k => { try { return localStorage.getItem(k); } catch { return null; } };
+  window.JOINING = /^join=/.test(h) || !h && (!!at("heist_live") || !at("heist_link")); }
+</script>
 <script src="quests.js"></script>
 <script src="player.js"></script>
+<script src="../vendor/peerjs.min.js"></script>
+<script src="../vendor/mqtt.min.js"></script>
+<script src="relay.js"></script>
+<script src="link.js"></script>
+<script src="live.js"></script>
 </body>
 </html>
