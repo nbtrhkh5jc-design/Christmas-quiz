@@ -244,7 +244,7 @@ function mediaBox(ask) {
 }
 
 /* ---------- the wheel game: six colours, two pieces to fill each ---------- */
-const WEDGES = [["film", "Film and TV", "🎬", "#e0453a", ["film"]], ["music", "Music", "🎵", "#a04bd6", ["music", "tunes"]], ["food", "Food and drink", "🍕", "#ef8f1f", ["food"]], ["sport", "Sport and games", "⚽", "#1f9d58", ["sport"]], ["geo", "Around the world", "🌍", "#2f7de0", ["geo"]], ["general", "General knowledge", "💡", "#e2b400", ["general", "truefalse", "emoji"]]];
+const WEDGES = [["film", "Film and TV", "🎬", "#e0453a", ["film", "film2"]], ["music", "Music", "🎵", "#a04bd6", ["music", "tunes"]], ["food", "Food and drink", "🍕", "#ef8f1f", ["food"]], ["sport", "Sport and games", "⚽", "#1f9d58", ["sport"]], ["geo", "Around the world", "🌍", "#2f7de0", ["geo"]], ["general", "General knowledge", "💡", "#e2b400", ["general", "truefalse", "emoji", "emoji2"]]];
 const piecesOf = w => WEDGES.reduce((n, x) => n + ((w || {})[x[0]] || 0), 0);
 function wheelSvg(w, big, spin) {
   const pt = (r, d) => { const a = (d - 90) * Math.PI / 180; return `${(50 + r * Math.cos(a)).toFixed(2)} ${(50 + r * Math.sin(a)).toFixed(2)}`; };

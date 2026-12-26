@@ -92,7 +92,7 @@ Each themed night has its own big round of questions, and leaves out the sport, 
 
 ## Questions
 
-There are 750, enough for 12 standard games a year (including the themed nights) without a repeat. Each game picks questions you haven't played first. Shorter nights make them last longer: 3 questions per round uses about 30. Beat the clock uses about 15 to 30 a night.
+There are 810, including two film rounds and two emoji rounds, enough for about 13 standard games (including the themed nights) without a repeat. Each game picks questions you haven't played first. Shorter nights make them last longer: 3 questions per round uses about 30. Beat the clock uses about 15 to 30 a night.
 
 The buzzer round, teams, hidden prize, forfeits, voices and reactions all work as they do in the [Christmas quiz](../README.md).
 
