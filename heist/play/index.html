@@ -56,9 +56,10 @@ form .btn{width:100%;margin-top:18px}
 .hint{font-size:15px;opacity:.85}
 
 /* table */
-#table{height:100%;display:grid;grid-template-columns:auto minmax(290px,1fr);gap:18px;padding:12px max(16px,env(safe-area-inset-right)) 12px 12px}
-#board{height:calc(100dvh - 24px);width:min(calc(100dvh - 24px),64vw);display:block;align-self:center}
-.side{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto;padding:4px}
+/* the whole table scrolls, so a finger on the board works as well as one on the side. The board stays put while the side moves */
+#table{height:100%;overflow:auto;align-content:start;display:grid;grid-template-columns:auto minmax(290px,1fr);gap:18px;padding:12px max(16px,env(safe-area-inset-right)) 12px 12px}
+#board{height:calc(100dvh - 24px);width:min(calc(100dvh - 24px),64vw);display:block;align-self:start;position:sticky;top:0}
+.side{display:flex;flex-direction:column;gap:12px;min-height:calc(100dvh - 24px);padding:4px}
 .top{display:flex;align-items:center;gap:8px}
 .top .time{flex:1}
 .time b{font:400 32px/1 var(--display);display:block;color:var(--cream);font-variant-numeric:tabular-nums}
@@ -173,7 +174,7 @@ form .btn{width:100%;margin-top:18px}
 .clockface{font:400 clamp(70px,14vw,130px)/1 var(--display);text-align:center;font-variant-numeric:tabular-nums}
 .res{display:grid;gap:8px}.res div{display:flex;justify-content:space-between;gap:12px;padding:10px 14px;background:#ecdcb8;border-radius:12px;font-weight:700}
 .res div.win{background:var(--gold)}
-#full{position:fixed;inset:0;z-index:50;background:#042429;display:grid;place-content:center;justify-items:center;text-align:center;gap:14px;padding:20px;overflow:auto}
+#full{position:fixed;inset:0;z-index:50;background:#042429;display:grid;place-content:center;place-content:safe center;justify-items:center;text-align:center;gap:14px;padding:20px;overflow:auto}
 #full .num{font:400 clamp(110px,34vmin,360px)/1 var(--display);color:var(--gold);font-variant-numeric:tabular-nums}
 #full .num.long{font-size:clamp(60px,15vw,170px)}
 #full h1{font-size:clamp(36px,6vw,76px)}
@@ -193,8 +194,9 @@ form .btn{width:100%;margin-top:18px}
 .adj div>:first-child{text-align:left}.adj .btn{padding:0;min-height:46px}
 
 @media(max-width:900px),(orientation:portrait){
-#table{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);gap:8px;padding:8px 10px}
-#board{width:min(100%,52dvh);height:auto;aspect-ratio:1;margin:auto}
+#table{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto;align-content:stretch;gap:8px;padding:8px 10px}
+#board{width:min(100%,52dvh);height:auto;aspect-ratio:1;margin:auto;position:static}
+.side{min-height:0}
 .who{grid-template-columns:1fr 1fr}
 .die{width:64px;height:64px}.setup{grid-template-columns:minmax(0,1fr);gap:18px;padding:16px}
 .poster .count{width:min(56vw,260px)}

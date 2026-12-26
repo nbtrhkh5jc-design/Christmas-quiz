@@ -643,6 +643,7 @@ const Host = (() => {
   function topbar(extra = "") {
     return `<div class="topbar"><span class="title">Christmas Quiz</span><span class="pill">Join code <b>${esc(g.code)}</b></span><span class="pill">${online().length} playing</span><span class="grow"></span>${extra}</div>`;
   }
+  let shown = ""; // which screen is up, so a new one starts at the top and a redraw keeps its place
   function render() {
     cancelAnimationFrame(timerRAF);
     if (g && g.phase !== "event") clearInterval(liveTimer);
@@ -650,6 +651,7 @@ const Host = (() => {
     Sound.bgm(store.get("xq-bgm", true) && ["lobby", "standings", "final"].includes(g.phase));
     const f = { lobby: rLobby, intro: rIntro, question: rQuestion, reveal: rReveal, final: rFinal, event: rEvent, awards: rAwards, forfeit: rForfeit, standings: rStandings }[g.phase];
     f();
+    const now = `${g.phase} ${g.idx}`; if (now !== shown) { shown = now; scrollTo(0, 0); }
   }
   function rLobby() {
     const url = joinUrl(g.code);
