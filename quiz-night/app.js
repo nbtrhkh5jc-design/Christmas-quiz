@@ -1185,6 +1185,7 @@ const Host = (() => {
   function topbar(extra = "") {
     return `<div class="topbar"><span class="title">${esc(TH().title)}</span><span class="pill">Join code <b>${esc(g.code)}</b></span><span class="pill">${online().length} playing</span><span class="grow"></span>${wheel() && !["lobby", "final", "league"].includes(g.phase) ? `<span class="pill clock ${g.pausedAt ? "paused" : ""}">⏳ <b id="wclock" class="${clockLeft() < 300000 ? "hot" : ""}">${clockText(clockLeft())}</b></span>` : ""}${extra}</div>`;
   }
+  let shown = ""; // which screen is up, so a new one starts at the top and a redraw keeps its place
   function render() {
     cancelAnimationFrame(timerRAF);
     if (g && g.phase !== "event") clearInterval(liveTimer);
@@ -1193,6 +1194,7 @@ const Host = (() => {
     Sound.bgm(store.get("qn-bgm", true) && ["lobby", "standings", "final", "league"].includes(g.phase));
     const f = { lobby: rLobby, spin: rSpin, intro: wheel() ? rWheelIntro : rIntro, question: rQuestion, reveal: rReveal, final: rFinal, event: rEvent, awards: rAwards, forfeit: rForfeit, standings: rStandings, league: rLeague }[g.phase];
     f();
+    const now = `${g.phase} ${g.idx}`; if (now !== shown) { shown = now; scrollTo(0, 0); }
   }
   function rLobby() {
     // redraws happen when someone joins: keep the host's place in the settings
