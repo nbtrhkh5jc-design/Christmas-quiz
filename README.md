@@ -34,7 +34,7 @@ Players can also tap emoji reactions on their phones to make them float up the b
 - Eleven rounds: Christmas films, songs and lyrics, emoji, around the world, picture round (flags), food and drink, festive trivia, true or false, closest wins (type a number, nearest guess scores most), name that carol (the iPad plays a traditional carol tune, tap **Play the tune again** to repeat it) and the buzzer round.
 - **Buzzer round:** the first phone to buzz answers out loud. Tap **Show answer** if you need to check, then **Right!** (500 points) or **Wrong** (they're locked out and buzzers reopen for everyone else).
 - **Your own rounds:** in the lobby, tap **Family questions** or **Photo round** to add your own questions, with a right answer and one to three wrong ones. For the photo round, choose photos from the iPad. They show on the big screen only. Your questions are saved on the iPad for next time. If a round is empty, it's skipped.
-- 229 questions built in, including 14 carols to name by ear. Choose 3, 5, 7, 10 or all questions per round.
+- 257 questions built in, including 14 carols to name by ear, two emoji rounds and two Christmas film rounds. Choose 3, 5, 7, 10 or all questions per round.
 - **Background carols:** soft music-box carols play on the big screen in the lobby, on the standings screens and at the end. Untick **Background carols** in the lobby to turn them off. The mute button silences everything, including the carols. The iPad has to be tapped once before any sound can play.
 - **Teams: Elves vs Reindeer** splits players into two teams. Tap a name in the lobby to swap their team. The team score is the average of its players, so uneven teams are fair.
 

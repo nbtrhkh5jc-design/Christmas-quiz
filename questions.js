@@ -261,6 +261,52 @@ window.ROUNDS = [
   }
 ];
 
+// Two more rounds added on Boxing Day 2026.
+window.ROUNDS.push(
+  {
+    id: "emojifilms",
+    title: "Emoji round 2: Christmas films",
+    blurb: "Name the Christmas film from the emoji.",
+    questions: [
+      { emoji: "👦✈️🗽🏨", q: "Which Christmas film is this?", a: ["Home Alone 2: Lost in New York", "Home Alone", "Elf", "Miracle on 34th Street"], c: 0, d: 1 },
+      { emoji: "👼🔔🌉", q: "Which Christmas film is this?", a: ["It's a Wonderful Life", "The Bishop's Wife", "White Christmas", "Holiday Inn"], c: 0, d: 3, fact: "Every time a bell rings, an angel gets his wings." },
+      { emoji: "🎅👨‍👦📜", q: "Which Christmas film is this?", a: ["The Santa Clause", "Fred Claus", "Jingle All the Way", "Arthur Christmas"], c: 0, d: 2 },
+      { emoji: "🏠💡💡💡🌲🚗", q: "Which Christmas film is this?", a: ["National Lampoon's Christmas Vacation", "Home Alone", "The Grinch", "Jingle All the Way"], c: 0, d: 2 },
+      { emoji: "💚😠🐕🎁", q: "Which Christmas film is this?", a: ["How the Grinch Stole Christmas", "Shrek the Halls", "Gremlins", "The Nightmare Before Christmas"], c: 0, d: 1 },
+      { emoji: "🎅⚖️🏛️", q: "Which Christmas film is this?", a: ["Miracle on 34th Street", "The Santa Clause", "Elf", "Bad Santa"], c: 0, d: 2, fact: "Kris Kringle goes on trial to prove he's the real Santa." },
+      { emoji: "🎅👦🚀🎁", q: "Which Christmas film is this?", a: ["Arthur Christmas", "The Polar Express", "Klaus", "Santa Claus: The Movie"], c: 0, d: 2 },
+      { emoji: "📮🪵🧸❄️", q: "Which Christmas film is this?", a: ["Klaus", "Pinocchio", "The Snowman", "Arthur Christmas"], c: 0, d: 3 },
+      { emoji: "🏡🔁🇬🇧🇺🇸", q: "Which Christmas film is this?", a: ["The Holiday", "Love Actually", "Last Christmas", "Home Alone"], c: 0, d: 2 },
+      { emoji: "⛄👦🌌🎅", q: "Which Christmas film is this?", a: ["The Snowman", "Frosty the Snowman", "Jack Frost", "The Polar Express"], c: 0, d: 1 },
+      { emoji: "🎅👬", q: "Which Christmas film is this?", a: ["Fred Claus", "The Santa Clause 2", "Elf", "Arthur Christmas"], c: 0, d: 3, fact: "Vince Vaughn plays Santa's grumpy big brother." },
+      { emoji: "🐾💧🍗🌙", q: "Which Christmas film is this?", a: ["Gremlins", "Ghostbusters", "Paddington", "Hook"], c: 0, d: 3, fact: "Don't get them wet, and never feed them after midnight." },
+      { emoji: "👦🎯👓🐰", q: "Which Christmas film is this?", a: ["A Christmas Story", "Home Alone", "Jingle All the Way", "The Santa Clause"], c: 0, d: 3, fact: "Ralphie wants a BB gun and gets a pink bunny suit." },
+      { emoji: "👨‍👦🦸‍♂️🛒🏃", q: "Which Christmas film is this?", a: ["Jingle All the Way", "The Santa Clause", "Home Alone", "Elf"], c: 0, d: 2, fact: "Arnold Schwarzenegger races round the shops for a Turbo Man toy." }
+    ]
+  },
+  {
+    id: "films2",
+    title: "Christmas films 2",
+    blurb: "More festive film trivia. Popcorn at the ready!",
+    questions: [
+      { q: "In Elf, what does Buddy pour on his spaghetti?", a: ["Maple syrup", "Chocolate sauce", "Custard", "Ketchup"], c: 0, d: 1 },
+      { q: "In Home Alone, what is the name of Kevin's mean older brother?", a: ["Buzz", "Fuller", "Jeff", "Rod"], c: 0, d: 2 },
+      { q: "Which actor voices the conductor in The Polar Express?", a: ["Tom Hanks", "Tim Allen", "Robin Williams", "Jim Carrey"], c: 0, d: 2, fact: "Tom Hanks voices several characters, including Santa." },
+      { q: "Who plays George Bailey in It's a Wonderful Life?", a: ["James Stewart", "Cary Grant", "Bing Crosby", "Gregory Peck"], c: 0, d: 3 },
+      { q: "In Arthur Christmas, what is the name of Santa's high-tech sleigh?", a: ["The S-1", "The Rocket", "The North Star", "The Comet-X"], c: 0, d: 3 },
+      { q: "Who plays Kris Kringle in the 1994 film Miracle on 34th Street?", a: ["Richard Attenborough", "Michael Caine", "Ian McKellen", "Sean Connery"], c: 0, d: 3 },
+      { q: "Which actor plays Harry, the shorter of the two burglars in Home Alone?", a: ["Joe Pesci", "Danny DeVito", "Daniel Stern", "Robert De Niro"], c: 0, d: 2 },
+      { q: "In Elf, what kind of animal is Mr Narwhal?", a: ["A narwhal", "A walrus", "A polar bear", "A penguin"], c: 0, d: 1 },
+      { q: "Which actor plays the Prime Minister in Love Actually?", a: ["Hugh Grant", "Colin Firth", "Alan Rickman", "Liam Neeson"], c: 0, d: 2 },
+      { q: "In The Santa Clause, what is the name of Scott Calvin's son?", a: ["Charlie", "Kevin", "Tommy", "Ben"], c: 0, d: 3 },
+      { q: "In The Nightmare Before Christmas, what is the name of Jack Skellington's ghost dog?", a: ["Zero", "Bones", "Spook", "Casper"], c: 0, d: 2, fact: "Zero's glowing pumpkin nose lights the way for Jack's sleigh." },
+      { q: "Who plays Clark Griswold in National Lampoon's Christmas Vacation?", a: ["Chevy Chase", "Steve Martin", "Bill Murray", "John Candy"], c: 0, d: 3 },
+      { q: "In Gremlins, what is the name of the cute mogwai?", a: ["Gizmo", "Stripe", "Mogo", "Fuzzy"], c: 0, d: 2 },
+      { q: "In The Holiday, which English county is Iris's cosy cottage in?", a: ["Surrey", "Cornwall", "Yorkshire", "Kent"], c: 0, d: 3 }
+    ]
+  }
+);
+
 // Extra questions added on Christmas Eve 2026, merged into the rounds above.
 (() => {
   const MORE = {
