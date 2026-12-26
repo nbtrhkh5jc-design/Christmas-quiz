@@ -13,7 +13,7 @@ window.LiveHost = (() => {
   const pubMsg = p => pub && shut(pub.o) ? { t: "pub", id: 0, shut: true } : pub ? { t: "pub", id: pub.id, html: pub.html, can: may(pub.o, p), only: !!pub.o.to && pub.o.to.length < 2, who: (pub.o.to || []).map(x => x.name).join(" or ") } : { t: "pub", id: 0 };
   const sendPub = () => { if (!pub) return; const h = copy(cardOf(pub.sh)); if (h === pub.html || shut(pub.o) && pub.html) return; pub.html = h; players().forEach(p => has(p) && send(p, pubMsg(p))); };
   const sendPriv = (p, force) => { const x = priv.get(p); if (!x) return send(p, { t: "priv", id: 0 }); const h = copy(cardOf(x.sh)); if (h === x.html && !force) return; x.html = h; send(p, { t: "priv", id: x.id, html: h, art: x.o.art }); };
-  const sendAct = p => { const s = extra(p); send(p, { t: "act", mine: s.mine, who: s.who, sparks: s.sparks, html: s.mine && act ? copy(act) : "", law: law?.firstElementChild ? law.textContent.replace(/Caught!$/, "") : "" }); };
+  const sendAct = p => { const s = extra(p); send(p, { t: "act", mine: s.mine, who: s.who, sparks: s.sparks, loot: s.loot, html: s.mine && act ? copy(act) : "", law: law?.firstElementChild ? law.textContent.replace(/Caught!$/, "") : "" }); };
   const padMsg = i => pad && { t: "pad", id: pad.id, kind: pad.kind, name: pad.names[i], color: pad.colors[i], hub: pad.h.textContent, cls: pad.a.className, score: pad.z[i].querySelector("b").textContent };
   const sendPad = () => { if (!pad) return; if (!pad.a.isConnected) { pad.stop(); pad = null; return all({ t: "pad", id: 0 }); } pad.who.forEach((ps, i) => { const m = padMsg(i), k = JSON.stringify(m); if (k !== pad.sent[i]) { pad.sent[i] = k; ps.forEach(p => send(p, m)); } }); };
   const press = (root, m, p) => {

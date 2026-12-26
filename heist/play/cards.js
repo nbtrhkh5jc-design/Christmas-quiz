@@ -343,6 +343,8 @@ const LUCK = [
   { t: "You found an extra pass. Use it to skip any dare or forfeit.", fx: "pass" },
   { t: "It's your lucky night. Take another turn straight away.", fx: "again" },
   { t: "Sticky fingers! Steal 3 sparks from a player you choose.", fx: "steal", n: 3 },
+  { t: "Sticky fingers! Creep up on anyone, wherever they are, and try to steal a trinket.", fx: "pinch" },
+  { t: "The lights flicker. While nobody's looking, try to steal a trinket from any player.", fx: "pinch" },
   { t: "The season of giving isn't over. Give 2 sparks to a player you choose. The Count adds 4 to yours for good manners.", fx: "give", n: 2 },
   { t: "Swap places on the board with any player you choose.", fx: "swap" },
   { t: "Everyone cheers for you. Everyone gets 1 spark, and you get 3.", fx: "party" },
