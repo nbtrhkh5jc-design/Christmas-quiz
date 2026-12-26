@@ -2,7 +2,7 @@
 "use strict";
 {
 /* the live link to everyone's phones. The version without one (claude.ai) uses the stand-in and works as it always did */
-const Live = window.LiveHost || Object.freeze({ off: true, by: null, has: () => false, any: () => false, card: () => () => {}, board() {}, pad() {}, send() {}, big() {}, clear() {}, say() {} });
+const Live = window.LiveHost || Object.freeze({ off: true, by: null, has: () => false, any: () => false, card: () => () => {}, board() {}, pad() {}, send() {}, big() {}, clear() {}, say() {}, turn() {} });
 const FINALE = 18; // minutes kept back for the confessions, the vault, the treasure, the last bets and the countdown
 const ROLES = { adult: "Adult", teen: "Teen", kid: "Child" };
 let S = null, gen = 0;
@@ -75,7 +75,7 @@ let pids = store.get("pids", ["", "", "", ""]);
 const same = (a, b) => !!letters(a) && letters(a) === letters(b);
 function lobby() {
   if (!Live.code) Live.start(store.get("code", "") || (() => { const c = Array.from({ length: 4 }, () => pick([..."ABCDEFGHJKMNPQRSTUVWXYZ"])).join(""); store.set("code", c); return c; })(), {
-    find: id => S?.players.find(p => p.pid === id), players: () => S?.players || [], extra: p => ({ mine: idle && P() === p && $("#sheet").hidden, who: P().name, sparks: p.sparks }), join: joined, msg: phoneSays, lost: () => S ? render() : seatMarks(), status: t => { const b = $("#jstat"); if (b) b.textContent = t; }
+    find: id => S?.players.find(p => p.pid === id), players: () => S?.players || [], extra: p => ({ loot: p.loot.map(icon).join(""), mine: idle && P() === p && $("#sheet").hidden, who: P().name, sparks: p.sparks }), join: joined, msg: phoneSays, lost: () => S ? render() : seatMarks(), status: t => { const b = $("#jstat"); if (b) b.textContent = t; }
   });
   let qr = ""; try { const q = qrcode(0, "M"); q.addData(Live.url); q.make(); qr = q.createSvgTag({ cellSize: 4, margin: 3, scalable: true }); } catch (e) { console.error(e); }
   $("#join").innerHTML = `<div class="qr" role="img" aria-label="QR code to join on a phone">${qr}</div><div><p>Scan to join on your phone</p><b>${Live.code}</b><p id="jstat" role="status"></p></div>`;
@@ -136,8 +136,46 @@ function treasureBox() {
 /* fill in anything a game saved by an older version doesn't have */
 function upgrade(g) {
   if (g.endAt && g.endAt < Date.now()) g.endAt = 0;
-  g.goal ??= Math.round(g.len * .5 * g.players.length + 8); g.famSeen ??= []; g.gosSeen ??= []; g.missions ??= 0;
-  g.players.forEach(p => { p.grudges ??= []; p.q ??= null; p.m ??= ""; p.isNew ??= false; p.st.mission ??= 0; p.st.lock ??= 0; }); return g;
+  g.goal ??= Math.round(g.len * .5 * g.players.length + 28); g.famSeen ??= []; g.gosSeen ??= []; g.missions ??= 0;
+  g.players.forEach(p => { p.loot ??= []; p.grudges ??= []; p.q ??= null; p.m ??= ""; p.isNew ??= false; p.st.mission ??= 0; p.st.lock ??= 0; }); if (!g.loot) { g.loot = {}; g.pool = shuffle([...TRINKETS.keys(), ...TRINKETS.keys()]); scatter(g); } return g;
+}
+/* ---- trinkets: the Count's belongings, dropped round the board. Two of each, so later on the only way to get more is to steal ---- */
+const TRINKETS = [["⏰", "an alarm clock"], ["🔔", "a silver bell"], ["🗝️", "an old key"], ["⚙️", "a golden cog"], ["🔮", "a crystal ball"], ["💎", "a diamond"]];
+const icon = k => TRINKETS[k][0], thing = k => TRINKETS[k][1].replace(/^an? /, "");
+function scatter(g) {
+  while (g.pool.length && Object.keys(g.loot).length < 4) {
+    const near = i => Object.keys(g.loot).some(j => { const d = Math.abs(i - j); return Math.min(d, 24 - d) < 3; }), free = SQUARES.map((_, i) => i).filter(i => i && g.loot[i] === undefined && !g.players.some(p => p.pos === i)), far = free.filter(i => !near(i));
+    g.loot[pick(far.length ? far : free)] = g.pool.pop();
+  }
+}
+const lootChips = L => `<div class="chips">${L.map((x, i) => `<button class="chip" data-l="${i}"><span class="ico">${icon(x.k)}</span>${esc(x.t)}</button>`).join("")}</div>`;
+const lootOf = o => [...new Set(o.loot)].map(k => ({ o, k, t: `${o.name}'s ${thing(k)}` }));
+const chooseLoot = (L, end, sh) => sh.querySelectorAll("[data-l]").forEach(b => b.onclick = () => end(L[b.dataset.l]));
+function moveLoot(from, to, k) { from.loot.splice(from.loot.indexOf(k), 1); to.loot.push(k); to.st.steal = (to.st.steal || 0) + 1; render(); }
+async function pickUp(p) {
+  const k = S.loot[p.pos]; if (k === undefined) return; delete S.loot[p.pos]; p.loot.push(k); scatter(S); Snd.play("good"); float(`${p.name} finds ${TRINKETS[k][1]}!`); render();
+  if (S.lootTold) return sleep(900); S.lootTold = true;
+  await ask({ type: "luck", title: `${p.name} found something`, to: [p], html: `<p class="emo">${icon(k)}</p>` + big(`It's ${TRINKETS[k][1]} the Count dropped on his way out.`) + "<p>Each trinket is worth 2 sparks at the end, and all six different ones are worth 10 more. Hold on tight: anyone who lands on your square can try to steal one.</p>", btns: [{ t: "Finders keepers", c: "gold" }] });
+}
+/* landing on someone: choose a trinket, they hide it in one hand, and you guess which */
+async function pinch(p, anyone) {
+  const L = S.players.filter(o => o !== p && (anyone || o.pos === p.pos)).flatMap(lootOf), g = gen; if (!L.length) return;
+  const x = await ask({ type: "duel", title: `${p.name}, steal something?`, to: [p], html: big("Nobody's looking. Which one do you want?") + lootChips(L), btns: [{ t: "Leave them alone", v: null, c: "plain" }], mount: (sh, end) => chooseLoot(L, end, sh) }); if (!x || !alive(g)) return;
+  if (x.o.shield) { x.o.shield = false; Snd.play("bing"); float(`${x.o.name}'s shield blocks it!`); render(); return; }
+  const hands = [{ t: "Left hand", v: 0, c: "gold" }, { t: "Right hand", v: 1 }], R = await onPhones([x.o], () => ({ type: "duel", title: `${p.name} is after your ${thing(x.k)}!`, html: big("Quick, hide it! Which hand?"), btns: hands }), "Hide it!", `${x.o.name}, hide it in one hand on your phone.`); if (!alive(g)) return;
+  const hid = R.has(x.o) ? R.get(x.o) : rnd(2), got = hid === await ask({ type: "duel", title: "Which hand?", to: [p], html: `<p class="emo">✊ ${icon(x.k)} ✊</p>` + big(`${p.name}, where's ${x.o.name} hiding the ${thing(x.k)}? You get one guess.`), btns: hands }); if (!alive(g)) return;
+  Snd.play(got ? "good" : "bad"); if (got) moveLoot(x.o, p, x.k);
+  await ask({ type: "duel", title: got ? "Got it!" : "Empty!", html: `<p class="emo">${got ? icon(x.k) : "🖐️"}</p>` + big(got ? `${p.name} makes off with ${x.o.name}'s ${thing(x.k)}.` : `Wrong hand. ${x.o.name} keeps the ${thing(x.k)}.`), btns: [{ t: "Carry on", c: "gold" }] });
+}
+/* whoever wins a duel takes a trinket from the loser as well */
+async function spoils(w, l) {
+  const L = lootOf(l); if (!L.length) return; const g = gen, x = L.length > 1 ? await ask({ type: "duel", title: `${w.name}, take your prize`, to: [w], html: big(`You beat ${l.name}, so one of these is yours.`) + lootChips(L), mount: (sh, end) => chooseLoot(L, end, sh) }) : L[0]; if (!alive(g)) return;
+  moveLoot(l, w, x.k); float(`${w.name} takes ${l.name}'s ${thing(x.k)}!`);
+}
+async function countLoot() {
+  if (!S.players.some(p => p.loot.length)) return; const full = p => new Set(p.loot).size === TRINKETS.length, worth = p => p.loot.length * 2 + (full(p) ? 10 : 0);
+  await ask({ type: "luck", title: "Turn out your pockets", say: "My bell! My cog! You've had them all night? You're worse than I am. I'm almost proud.", html: `<div class="res">${S.players.map(p => `<div><span>${esc(p.name)} ${p.loot.map(icon).join(" ")}${full(p) ? "<small>All six! 10 extra</small>" : ""}</span><span>${s_(worth(p))}</span></div>`).join("")}</div>`, btns: [{ t: "Cash them in", c: "gold" }] });
+  S.players.forEach((p, i) => { p.boost = false; if (worth(p)) gain(p, worth(p), i); });
 }
 /* ---- family questions and gossip: typed in by the family, kept on this device ---- */
 const typed = () => store.get("family", []), family = () => [...typed(), ...sent().flatMap(x => (x.q || []).map(q => ({ ...q, not: x.n, by: x.n })))], gossip = () => own("gossip");
@@ -243,12 +281,13 @@ function place() {
 }
 function render() {
   if (!S || $("#table").hidden) return;
-  $("#who").innerHTML = S.players.map((p, i) => { const bits = [p.tag && "Forfeit: " + p.tag, p.shield && "shield", p.boost && "next win doubled", p.passes + (p.passes === 1 ? " pass" : " passes"), p.pid && !Live.off && !Live.has(p) && "phone not connected"].filter(Boolean); return `<div class="pl ${i === S.turn ? "on" : ""}">${token(p.tok)}<span><strong>${esc(p.name)}</strong><small>${esc(bits.join(", "))}</small></span><span class="num"><b>${p.sparks}</b>${p.q ? `<span class="pips" role="img" aria-label="${p.q.step} of 5 locks open">${[0, 1, 2, 3, 4].map(k => `<i class="${k < p.q.step ? "on" : ""}"></i>`).join("")}</span>` : ""}</span></div>`; }).join("");
+  $("#who").innerHTML = S.players.map((p, i) => { const bits = [p.tag && "Forfeit: " + p.tag, p.shield && "shield", p.boost && "next win doubled", p.passes + (p.passes === 1 ? " pass" : " passes"), p.pid && !Live.off && !Live.has(p) && "phone not connected"].filter(Boolean); return `<div class="pl ${i === S.turn ? "on" : ""}">${token(p.tok)}<span><strong>${esc(p.name)}</strong><small>${esc(bits.join(", "))}</small>${p.loot.length ? `<span class="loot" role="img" aria-label="${esc("Trinkets: " + p.loot.map(thing).join(", "))}">${p.loot.map(icon).join("")}</span>` : ""}</span><span class="num"><b>${p.sparks}</b>${p.q ? `<span class="pips" role="img" aria-label="${p.q.step} of 5 locks open">${[0, 1, 2, 3, 4].map(k => `<i class="${k < p.q.step ? "on" : ""}"></i>`).join("")}</span>` : ""}</span></div>`; }).join("");
   $("#board").dataset.mood = mood();
   $("#law").innerHTML = S.rule ? `<div class="law"><span>The Count's law: ${esc(S.rule)}</span><button id="caught">Caught!</button></div>` : "";
   if (S.rule) $("#caught").onclick = async () => { if (!idle || !$("#sheet").hidden) return; const g = gen, w = await who({ type: "count", title: "Who broke the law?", text: S.rule, none: "False alarm" }); if (alive(g) && w[0]) { lose(w[0], 1); grudge(w[0], "broke my law"); } };
   const f = fund(), G = goal(); $("#fundn").textContent = f >= G ? `${f}, enough to light them!` : `${f} of ${G}`; $("#fundb").style.width = Math.min(100, f / G * 100) + "%";
-  place(); clock();
+  $("#loot").innerHTML = Object.entries(S.loot).map(([i, k]) => { const [x, y] = pol(i * Math.PI / 12, 338); return `<circle cx="${f1(x)}" cy="${f1(y)}" r="28" fill="#fff" stroke="#ffcf5c" stroke-width="5"/><text x="${f1(x)}" y="${f1(y + 11)}" text-anchor="middle" font-size="32">${icon(k)}</text>`; }).join("");
+  place(); clock(); Live.turn();
 }
 function clock() {
   const r = Math.max(0, S.len - S.el), m = Math.floor(r), s = Math.floor((r - m) * 60);
@@ -400,6 +439,7 @@ const squares = {
     if (c.fx === "gain") gain(p, c.n); else if (c.fx === "lose") lose(p, c.n, true);
     else if (c.fx === "shield" || c.fx === "boost") { p[c.fx] = true; render(); } else if (c.fx === "pass") { p.passes++; render(); }
     else if (c.fx === "again") S.again = true;
+    else if (c.fx === "pinch") { if (S.players.some(o => o !== p && o.loot.length)) await pinch(p, true); else { await ask({ type: "luck", title: "Nothing to steal", html: big("Nobody has a trinket yet, so take 2 sparks instead."), btns: [{ t: "Fair enough", c: "gold" }] }); gain(p, 2); } }
     else if (c.fx === "steal") { const o = await choose("Steal from who?"), n = lose(o, c.n, true); if (n) { p.sparks += n; render(); } }
     else if (c.fx === "give") { const o = await choose("Give sparks to who?"), n = Math.min(c.n, p.sparks); p.sparks -= n; o.sparks += n; gain(p, 4); }
     else if (c.fx === "swap") { const o = await choose("Swap places with who?"); [p.pos, o.pos] = [o.pos, p.pos]; Snd.play("hop", 6); render(); }
@@ -418,7 +458,7 @@ const squares = {
     let w; const r = Math.random();
     if (r < .22) w = await taprace([p, o]); else if (r < .44) w = await quickdraw([p, o]);
     else { const t = fill(draw(DUELS), ctx(p)); w = (await who({ type: "duel", title: `${p.name} against ${o.name}`, text: t, from: [p, o], none: "It's a draw", secs: /30 seconds/.test(t) ? 30 : 0 }))[0]; }
-    if (!w) return; w.st.duel++; gain(w, 3); lose(w === p ? o : p, 1, true);
+    if (!w) return; const l = w === p ? o : p, safe = l.shield; w.st.duel++; gain(w, 3); lose(l, 1, true); if (!safe) await spoils(w, l);
   },
   async mid(p) { Snd.play("bong"); await ask({ type: "mid", title: "The stroke of midnight", html: big(`${p.name} lands right on twelve and grabs 6 sparks from under the Count's nose.`), btns: [{ t: "Grab them", c: "gold" }] }); gain(p, 6); },
   async forfeit(p) { await forfeit(p, "forfeit square"); p.sparks++; render(); },
@@ -793,7 +833,7 @@ async function secondHalf() {
 let popWaiter = null, idle = false; // idle: waiting for a tap beside the board, so it is safe to open a card
 async function begin(resumed) {
   const g = ++gen; Live.clear(); S.pause = false; S.over = false; kept = null; shots = resumed ? store.get("photos", []) : []; if (!resumed) store.del("photos"); table(); keepAwake();
-  if (!resumed) { await entrance(); await ask({ type: "count", title: "The Count has stolen midnight", say: fill(COUNT.hello, ctx(P())), html: `<p class="big">Win sparks on the board. If the family has ${goal()} between you when the clock strikes, the fireworks light and midnight is saved.</p><p>Most sparks wins the night. The winner: ${esc(store.get("prize1", "Chooses the New Year's Day film"))}. Last place: ${esc(store.get("prize2", "Makes the hot chocolates"))}.</p>`, btns: [{ t: "Take it back!", c: "gold" }] }); }
+  if (!resumed) { await entrance(); await ask({ type: "count", title: "The Count has stolen midnight", say: fill(COUNT.hello, ctx(P())), html: `<p class="big">Win sparks on the board. If the family has ${goal()} between you when the clock strikes, the fireworks light and midnight is saved.</p><p>Pick up the trinkets he dropped round the board. They're worth sparks at the end, and you can steal them from each other.</p><p>Most sparks wins the night. The winner: ${esc(store.get("prize1", "Chooses the New Year's Day film"))}. Last place: ${esc(store.get("prize2", "Makes the hot chocolates"))}.</p>`, btns: [{ t: "Take it back!", c: "gold" }] }); }
   while (alive(g)) {
     if (S.el >= S.len) return finale(g);
     if (!S.env && S.turns >= S.players.length) { await envelopes(); if (!alive(g)) return; }
@@ -821,7 +861,7 @@ async function turn(g) {
   }
   hush(); const n = S.dice?.shift() || 1 + rnd(6); Snd.play("dice"); $("#act").innerHTML = `<div id="dd">${die(6)}</div>`; $("#dd svg").classList.add("roll");
   for (let i = 0; i < 6; i++) { await sleep(110); if (!alive(g)) return; $("#dd").innerHTML = die(1 + rnd(6)); $("#dd svg").classList.add("roll"); } $("#dd").innerHTML = die(n);
-  const a = (p.pos + n) % 24, b = (p.pos - n + 24) % 24, T = i => TYPES[SQUARES[i]].name;
+  const a = (p.pos + n) % 24, b = (p.pos - n + 24) % 24, T = i => { const m = S.players.filter(o => o !== p && o.pos === i && o.loot.length); return TYPES[SQUARES[i]].name + (S.loot[i] === undefined ? "" : " " + icon(S.loot[i])) + (m.length ? `<small>Steal from ${esc(m.map(o => o.name).join(" or "))}</small>` : ""); };
   $("#glow").innerHTML = [a, b].map(i => { const [x, y] = pol(i * Math.PI / 12, 418); return `<circle cx="${f1(x)}" cy="${f1(y)}" r="66" fill="none" stroke="#fff" stroke-width="9"/>`; }).join("");
   idle = true; const dir = await new Promise(res => {
     $("#act").innerHTML = `<div class="way"><div id="dd">${die(n)}</div><h2>Which way, ${esc(p.name)}?</h2></div><div class="row"><button class="btn plain" id="back"><small>Back ${n}</small>${T(b)}</button><button class="btn" id="fwd"><small>Forward ${n}</small>${T(a)}</button></div>`;
@@ -830,7 +870,7 @@ async function turn(g) {
   });
   idle = false; if (!alive(g)) return; $("#board").onclick = null; $("#glow").innerHTML = ""; $("#act").innerHTML = `<h2>${esc(p.name)} moves ${n}</h2>`;
   for (let i = 0; i < n; i++) { p.pos = (p.pos + dir + 24) % 24; Snd.play("hop", i); place(); await sleep(230); if (!alive(g)) return; }
-  await sleep(250); if (!alive(g)) return; await squares[SQUARES[p.pos]](p);
+  await sleep(250); if (!alive(g)) return; await pickUp(p); if (!alive(g)) return; await pinch(p); if (!alive(g)) return; await squares[SQUARES[p.pos]](p);
 }
 
 /* ---- the end ---- */
@@ -838,7 +878,7 @@ async function finale(g) {
   S.over = true; S.rule = ""; S.late = false; render(); $("#act").innerHTML = "<h2>The clock has struck</h2>"; await entrance();
   if (S.tr && !S.tr.done && S.missions === 2) { await unmask(); if (!alive(g)) return; }
   if (S.players.some(p => p.m)) { await missionReveal("Secret mission"); if (!alive(g)) return; } if (S.env) { await vault(); if (!alive(g)) return; }
-  await treasure(); if (!alive(g)) return; await entrance();
+  await treasure(); if (!alive(g)) return; await countLoot(); if (!alive(g)) return; await entrance();
   await ask({ type: "count", title: "The final bet", say: COUNT.end, html: big("Everyone gets one last question. Choose your bet before you see it. Right wins your bet again. Wrong loses it."), btns: [{ t: "Bring it on", c: "gold" }] });
   for (const [i, p] of S.players.entries()) {
     S.turn = i; render(); const half = Math.ceil(p.sparks / 2);
@@ -859,7 +899,7 @@ async function strike(g, from, next) {
 }
 function end(w, won) {
   const F = $("#full"), rank = S.players.slice().sort((a, b) => b.sparks - a.sparks), tied = rank.filter(p => p.sparks === rank[0].sparks);
-  const aw = [["dare", "Daredevil", "Dares done"], ["q", "Brainbox", "Questions right"], ["forfeit", "Best sport", "Forfeits done"], ["duel", "Duel champion", "Duels won"], ["late", "Last-minute hero", "Sparks won in the final stretch"], ["mission", "Master spy", "Secret missions done"], ["lock", "Escape artist", "Clues cracked"], ["pass", "Chief chicken", "Passes used"], ["emoji", "Emoji expert", "Emoji puzzles solved"], ["traitor", "The Count's traitor", ""]].map(([k, t, l]) => { const p = by(o => o.st[k] || 0); return p.st[k] ? [t, p.name, l ? `${l}: ${p.st[k]}` : "Working for him since half-time"] : null; }).filter(Boolean);
+  const aw = [["dare", "Daredevil", "Dares done"], ["q", "Brainbox", "Questions right"], ["forfeit", "Best sport", "Forfeits done"], ["duel", "Duel champion", "Duels won"], ["late", "Last-minute hero", "Sparks won in the final stretch"], ["mission", "Master spy", "Secret missions done"], ["lock", "Escape artist", "Clues cracked"], ["steal", "Light fingers", "Trinkets taken"], ["pass", "Chief chicken", "Passes used"], ["emoji", "Emoji expert", "Emoji puzzles solved"], ["traitor", "The Count's traitor", ""]].map(([k, t, l]) => { const p = by(o => o.st[k] || 0); return p.st[k] ? [t, p.name, l ? `${l}: ${p.st[k]}` : "Working for him since half-time"] : null; }).filter(Boolean);
   const title = tied.length > 1 ? `${tied.map(p => p.name).join(" and ")} share it!` : `${w.name} wins the night!`;
   const rec = { at: Date.now(), title, won, scores: rank.map(p => [p.name, p.sparks, p.tok]), awards: aw, capsule: S.capsule }; store.del("photos"); saveKeep(rec);
   F.innerHTML = `<div class="end"><h1>${esc(title)}</h1><p style="text-align:center">${won ? "The fireworks are lit and midnight is saved." : "That shout did it. The Count dropped midnight and ran."}</p><div class="podium">${rank.map((p, i) => `<div class="pl ${i ? "" : "on"}">${token(p.tok)}<span><strong>${esc(p.name)}</strong></span><b>${p.sparks}</b></div>`).join("")}</div>
@@ -918,9 +958,9 @@ async function practice() {
   const part = async (t, html) => { n++; const v = await ask({ type: "all", title: `${n} of ${parts}: ${t}`, html, btns: [{ t: "Show me", v: 1, c: "gold" }, { t: "Skip this", v: 0, c: "plain" }] }); return v && alive(g); };
   const go = async (i, pos, dice) => { S.turn = i % players.length; P().pos = pos; S.dice = [dice]; render(); await turn(g); S.turns++; };
   await entrance(); await ask({ type: "count", title: "A quick practice", say: "Practising? How sweet. It won't help you. I have been wicked for three hundred years.", html: big("This shows you the main parts of the game in about ten minutes.") + "<p>The cards are made up, so your real ones stay a surprise. Nothing here is saved. If you can hear the Count, the sound is working.</p>", btns: [{ t: "Let's go", c: "gold" }] }); if (!alive(g)) return;
-  if (await part("A turn", big("Roll the dice, then choose which way round to go. This time you'll land on a question."))) await go(0, 3, 2); if (!alive(g)) return;
+  if (await part("A turn", big("Roll the dice, then choose which way round to go. This time you'll pick up a trinket and land on a question."))) { S.loot = { 1: 3, 5: 1 }; await go(0, 3, 2); } if (!alive(g)) return;
   if (await part("Dares", big("Roll again. Everyone else decides how well you did."))) await go(1, 10, 3); if (!alive(g)) return;
-  if (await part("Lucky stars", big("These are quick, and mostly kind."))) await go(2, 1, 2); if (!alive(g)) return;
+  if (await part("Lucky stars", big("These are quick, and mostly kind. You'll land on someone too, so you can try to steal a trinket."))) { const o = S.players.filter((_, i) => i !== 2 % S.players.length); [3, 23].forEach((at, i) => { const v = o[i]; if (v) { v.pos = at; if (!v.loot.length) v.loot.push(i); } }); await go(2, 1, 2); } if (!alive(g)) return;
   if (await part("Everyone plays", big("One player lands on it, and all of you join in."))) await go(3, 8, 4); if (!alive(g)) return;
   if (await part("The Count barges in", big("He turns up every six to eight minutes. First he'll make a law. Then he'll test your fingers, start a snowball fight and set some emoji puzzles."))) { for (const id of ["rule1", "draw", "snow", "emoji1"]) { await pop(POPS.find(q => q.id === id)); if (!alive(g)) return; } S.rule = ""; render(); } if (!alive(g)) return;
   if (await part("Secrets on your own screen", big(Live.any() ? "On the night, your own mission and clues turn up on your phone. Try it with one of you now." : "On the night, each of you scans a code to get your own mission and clues. Try it with one phone or iPad now."))) {
@@ -953,7 +993,7 @@ function realMidnight() { const d = new Date(); if (S && !mnOn && !mnDone && d.g
 /* ---- menu ---- */
 async function menu() {
   if (!idle || !$("#sheet").hidden) return; const g = gen, was = S.pause; S.pause = true; clock();
-  const v = await ask({ type: "mid", title: "Clock paused", to: [], html: `<p>Something not fair? Fix the scores here.</p><div class="adj">${S.players.map((p, i) => `<div><span>${esc(p.name)}</span><button class="btn plain" data-a="${i},-1" aria-label="Take a spark from ${esc(p.name)}">−</button><span id="ad${i}">${p.sparks}</span><button class="btn plain" data-a="${i},1" aria-label="Give a spark to ${esc(p.name)}">+</button></div>`).join("")}</div><details><summary>How to play</summary><ol><li>Roll, then choose which way round the clock to go.</li><li>Do what the square says and win sparks. Swap any dare or forfeit once, or use a pass.</li><li>When the Count barges in, do what he says.</li><li>On your turn, type in any code you've cracked on your own screen, or tap <b>My secrets</b> if you're sharing the iPad. Phones that joined at the start send their codes in by themselves. Five clues open your lock.</li><li>When the clock runs out, reveal your missions, open the vault, then bet on a final question.</li></ol></details>`,
+  const v = await ask({ type: "mid", title: "Clock paused", to: [], html: `<p>Something not fair? Fix the scores here.</p><div class="adj">${S.players.map((p, i) => `<div><span>${esc(p.name)}</span><button class="btn plain" data-a="${i},-1" aria-label="Take a spark from ${esc(p.name)}">−</button><span id="ad${i}">${p.sparks}</span><button class="btn plain" data-a="${i},1" aria-label="Give a spark to ${esc(p.name)}">+</button></div>`).join("")}</div><details><summary>How to play</summary><ol><li>Roll, then choose which way round the clock to go.</li><li>Do what the square says and win sparks. Swap any dare or forfeit once, or use a pass.</li><li>Land on a trinket to pick it up. Each is worth 2 sparks at the end, and all six different ones are worth 10 more. Land on a player to try to steal one, or win a duel to take one.</li><li>When the Count barges in, do what he says.</li><li>On your turn, type in any code you've cracked on your own screen, or tap <b>My secrets</b> if you're sharing the iPad. Phones that joined at the start send their codes in by themselves. Five clues open your lock.</li><li>When the clock runs out, reveal your missions, open the vault, then bet on a final question.</li></ol></details>`,
     btns: [{ t: "Carry on", v: "", c: "gold" }, { t: "Add 10 minutes", v: "more", c: "plain" }, { t: "The Count's voice", v: "voice", c: "plain" }, { t: store.get("bed", true) ? "Turn the music off" : "Turn the music on", v: "bed", c: "plain" }, { t: onTV() ? "Stop AirPlay reminders" : "Turn on AirPlay reminders", v: "tv", c: "plain" }, { t: "Skip to the finale", v: "fin", c: "plain" }, { t: S.practice ? "Stop practising" : "Quit to start", v: "quit", c: "plain" }].filter(b => !S.practice || !/^(more|fin|tv)$/.test(b.v)),
     mount(sh) { sh.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { const [i, d] = b.dataset.a.split(",").map(Number), p = S.players[i]; p.sparks = Math.max(0, p.sparks + d); $("#ad" + i).textContent = p.sparks; render(); }); } });
   if (!alive(g)) return; if (v === "voice") await voicePicker(); if (v === "bed") store.set("bed", !store.get("bed", true)); S.pause = was;
