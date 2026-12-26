@@ -33,7 +33,7 @@ window.LiveHost = (() => {
     by: null, has, send, sync, any: () => players().some(has), get code() { return code; }, get url() { return new URL("../", location.href).href.split("#")[0].replace(/\?.*/, "") + location.search + "#join=" + code; },
     start(c, h) { code = c; hooks = h; find = h.find; players = h.players; extra = h.extra; link?.end(); link = Link.host(code, { msg: (id, m) => { try { onMsg(id, m); } catch (e) { console.error(e); } }, join: (id, m) => h.join(id, m), lost: id => h.lost(id), status: t => h.status(t) }); },
     reply: (id, m) => link.send(id, m), online: id => !!link?.has(id),
-    big(v, title = "", lines = []) { big = { t: "big", v, title, lines }; all(big); },
+    say(m) { all(m); }, big(v, title = "", lines = []) { big = { t: "big", v, title, lines }; all(big); },
     clear() { pub?.stop(); pub = null; pad?.stop(); pad = null; big = null; priv.forEach(x => x.stop()); priv.clear(); },
     /* the card on this screen, copied to everyone. o.to says who may press its buttons: leave it out for anyone */
     card(sh, o) { pub?.stop(); big = null; pub = { id: ++n, sh, o, html: "" }; pub.stop = watch(sh, sendPub); sendPub(); const me = pub; return () => { me.stop(); if (pub === me) { pub = null; all({ t: "pub", id: 0 }); setTimeout(api.turn, 80); } }; },

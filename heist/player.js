@@ -35,7 +35,7 @@
     if ($("#half")) $("#half").onclick = () => { P.second = true; save(); draw(); };
     if ($("#hint")) $("#hint").onclick = () => { const v = $("#an").value; q.hints++; save(); draw(); $("#an").value = v; };
     if ($("#go")) {
-      const go = () => { const g = $("#an").value.toUpperCase().replace(/[^A-Z0-9]/g, ""); if (!g) return; if (g !== s.ans) { $("#err").textContent = pick(["The lock doesn't budge.", "Nope. The Count sniggers.", "Not that. Check your working."]); return; } P.used.push(q.hints); q.step++; q.hints = 0; save(); live?.codes(codes()); draw(); $(".codes").scrollIntoView({ block: "start" }); };
+      const go = () => { const g = $("#an").value.toUpperCase().replace(/[^A-Z0-9]/g, ""); if (!g) return; if (g !== s.ans) { $("#err").textContent = pick(["The lock doesn't budge.", "Nope. The Count sniggers.", "Not that. Check your working."]); return; } P.used.push(q.hints); q.step++; q.hints = 0; save(); live?.codes(codes(), true); draw(); $(".codes").scrollIntoView({ block: "start" }); };
       $("#go").onclick = go; $("#an").onkeydown = e => { if (e.key === "Enter") go(); };
     }
   }
