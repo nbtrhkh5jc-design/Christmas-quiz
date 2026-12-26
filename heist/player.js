@@ -29,7 +29,9 @@
     ${q.step > 1 ? `<section><h2>Your secret job</h2><p>${esc(DEED(q))}</p></section>` : ""}
     ${done ? "" : open ? `<section><h2>${esc(STEP_NAME[q.step])}: clue ${q.step + 1} of 5</h2>${clueHTML(P)}${[0, 1].slice(0, q.hints).map(n => `<p class="hint">${esc(hintFor(P, n))}</p>`).join("")}${q.hints > 2 ? `<p class="hint">The answer is ${esc(s.ans)}.</p>` : ""}<div class="answer"><input id="an" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" ${s.kind === "lock" ? 'inputmode="numeric"' : ""} aria-label="Your answer"><button id="go">Try it</button></div><p id="err" role="alert"></p>${q.hints < 3 ? `<button class="plain" id="hint">${["Hint for 1 spark", "Another hint for 1 spark", "Give me the answer for 3 more sparks"][q.hints]}</button>` : ""}</section>`
       : `<section><h2>Your next clue is on its way</h2><p>It should turn up in about ${Math.max(1, Math.ceil((opensAt(q.step) - Date.now()) / 6e4))} minutes. Keep this page and it will appear here.</p></section>`}
+    <section><h2>If you're asked to draw</h2><p>Only open this when the Count wants an artist.</p><button class="plain" id="dw">Show my drawing word</button><p class="big" id="dwt" hidden></p></section>
     <section><p>Your secret word is <b>${esc(q.secret)}</b>.</p></section>`;
+    $("#dw").onclick = () => { const t = $("#dwt"); t.hidden = !t.hidden; t.textContent = `Draw ${drawWord(G.g, G.r)}`; $("#dw").textContent = t.hidden ? "Show my drawing word" : "Hide it"; };
     if ($("#half")) $("#half").onclick = () => { P.second = true; save(); draw(); };
     if ($("#hint")) $("#hint").onclick = () => { const v = $("#an").value; q.hints++; save(); draw(); $("#an").value = v; };
     if ($("#go")) {

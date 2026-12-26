@@ -123,7 +123,7 @@ function hintFor(p, n) {
 const proof = (seed, step, hints) => { let h = 2166136261; for (const c of `${seed}:${step}:${hints}`) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0; h ^= h >>> 13; h = Math.imul(h, 1540483477) >>> 0; return String(1000 + ((h ^ h >>> 15) >>> 0) % 9000).padStart(4, "0"); };
 const allProofs = seed => [0, 1, 2, 3, 4].flatMap(s => [0, 1, 2, 3].map(h => proof(seed, s, h)));
 function newSeed() { for (;;) { const s = Math.random().toString(36).slice(2, 8); if (s.length === 6 && new Set(allProofs(s)).size === 20) return s; } }
-const pack = o => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(o)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const pack = o => btoa(Array.from(new TextEncoder().encode(JSON.stringify(o)), b => String.fromCharCode(b)).join("")).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const unpack = t => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(t.replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0))));
 /* Secret missions. Each player gets one per half, from their own age group.
    kid: things you can do yourself or that people do easily. teen: steer one person. adult: steer people without giving it away.
@@ -194,6 +194,16 @@ const TASKS = [
   ["Cheer when somebody gets something wrong, then pretend you didn't.", "Someone cheered at the wrong moment."]
 ];
 const tasksHTML = list => `<p><b>One more thing. You now secretly work for the Count.</b> Nobody else knows he has a helper, so don't breathe a word. Do these without being caught:</p><ul>${list.map(t => `<li>${esc(t)}</li>`).join("")}</ul><p>Your mission is your cover story, so do that too. Near the end, everybody finds out and votes on who it was.</p>`;
+/* Draw and guess: the word comes from the player's seed, so their own screen and the main game agree without talking to each other */
+const DRAW = {
+  kid: ["a snowman", "a rocket", "a birthday cake", "an octopus", "a castle", "a dinosaur", "a pirate ship", "a robot", "a spider", "an ice cream", "a crocodile", "a helicopter", "a pineapple", "a ghost", "a bicycle"],
+  teen: ["a haunted house", "a roller coaster", "a penguin on skis", "a vampire", "a volcano", "a traffic jam", "a unicorn", "a burglar", "a lighthouse", "a sleepover", "a mermaid", "a skateboard", "a camping trip", "a broken phone", "a snowball fight"],
+  adult: ["a New Year's resolution", "a family argument", "the Loch Ness Monster", "a midnight feast", "a parking ticket", "a bad haircut", "the last mince pie", "a tummy ache", "a queue at the airport", "jet lag", "a surprise party", "flat-pack furniture", "a dentist appointment", "a wardrobe full of bats", "an awkward silence"]
+};
+const drawWord = (seed, role) => { let h = 7; for (const c of seed + "draw") h = (h * 31 + c.charCodeAt(0)) >>> 0; return DRAW[role][h % DRAW[role].length]; };
+/* codes people send each other: Q is questions from one person, B is a backup. The full stop marks the end */
+const makeCode = (kind, o) => `HEIST${kind}:${pack(o)}.`;
+const readCodes = text => [...String(text).replace(/\s+/g, "").matchAll(/HEIST([QB]):([\w-]+)\./g)].map(([, kind, c]) => { try { return { kind, o: unpack(c) }; } catch { return null; } }).filter(Boolean);
 /* the link is kept short so the QR code is easy to scan off a TV */
 const ROLE_IDS = ["adult", "teen", "kid"];
 const packPlayer = o => pack([o.seed, o.name, ROLE_IDS.indexOf(o.role), o.left, o.right, Q_OBJECTS.indexOf(o.obj), o.start, o.mins, ...o.missions.flat(), o.extra || 0]);

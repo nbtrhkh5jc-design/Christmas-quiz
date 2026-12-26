@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Write for the Count: The midnight heist</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Limelight&family=Figtree:wght@500;700;800&display=swap">
+<style>
+:root{color-scheme:light;--bg:#06343a;--cream:#fff0d2;--ink:#08282c;--coral:#ff6273;--gold:#ffcf5c;--sand:#ecdcb8;--plum:#24103f;--display:"Limelight","Didot","Georgia",serif;--ui:"Figtree",system-ui,-apple-system,sans-serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:500 18px/1.45 var(--ui);-webkit-text-size-adjust:100%}
+main{max-width:720px;margin:auto;padding:16px max(16px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left));display:grid;gap:14px}
+h1,h2{margin:0;font-family:var(--display);font-weight:400;line-height:1.1;text-wrap:balance}
+h1{color:var(--cream);font-size:clamp(30px,7vw,46px);padding-top:6px}h2{font-size:26px}
+p{margin:0}section{background:var(--cream);border-radius:22px;padding:18px;display:grid;gap:14px}
+section.mission{background:var(--plum);color:#fff}section.codes{background:var(--gold)}
+input{width:100%;min-height:54px;border-radius:12px;border:2px solid #b9a988;background:#fff;color:var(--ink);padding:8px 14px;font:700 20px var(--ui)}
+button{font:800 18px/1.2 var(--ui);min-height:54px;padding:10px 20px;border:0;border-radius:14px;background:var(--coral);color:#2b0309;box-shadow:0 5px 0 #b5303f;cursor:pointer;touch-action:manipulation}
+button.plain{background:#d9ecdf;color:var(--ink);box-shadow:0 5px 0 #8fb3a4}
+:focus-visible{outline:3px solid var(--coral);outline-offset:3px}
+.answer{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
+[role=alert]{color:#a32135;font-weight:700}[role=alert]:empty{display:none}
+.cipher{font:800 clamp(22px,6vw,34px)/1.35 var(--ui);letter-spacing:.08em;background:var(--plum);color:#ffe9a8;border-radius:14px;padding:14px;text-align:center;overflow-wrap:anywhere}
+.strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(33px,1fr));gap:4px;margin-top:10px}.strip span{background:#fff;border-radius:8px;text-align:center;font-size:14px;padding:4px 0;line-height:1.25}.strip b{display:block;font-size:17px}
+.clue{margin:0;padding-left:28px;font-weight:700;display:grid;gap:6px}
+.res{display:grid;gap:8px}.res div{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 14px;background:var(--sand);border-radius:12px;font-weight:700;font-size:16px}.dig{flex:none;font:400 27px/1.1 var(--display);letter-spacing:.12em}.res .dig+span{text-align:right}
+.hint{background:var(--sand);border-radius:12px;padding:12px 14px;font-weight:700}
+.found{margin:0;padding:0;list-style:none;display:grid;gap:8px}.found li{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:2px solid rgba(8,40,44,.2);padding-top:8px}.found b.code{font:400 34px/1 var(--display);letter-spacing:.06em}.found small{display:block;font-size:15px}
+summary{font-weight:700;cursor:pointer;min-height:32px}
+.mission ul{margin:0;padding-left:22px;font-weight:700;display:grid;gap:6px}
+.big{font-size:21px;font-weight:700;line-height:1.35}
+textarea{width:100%;border-radius:12px;border:2px solid #b9a988;background:#fff;color:var(--ink);padding:10px 14px;font:700 18px/1.4 var(--ui)}
+label{font-weight:800;display:grid;gap:6px}.item{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--sand);border-radius:12px;padding:10px 14px;font-weight:700}.item button{min-height:44px;padding:6px 14px;font-size:16px;flex:none}[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<h1>Write for the Count</h1>
+<section><p class="big">Write questions, dares and gossip for the family game. Nobody else sees them until they come up.</p><label>Your name, the same as in the game<input id="n" maxlength="14" autocomplete="off"></label></section>
+<section><h2>Family questions</h2><p>Ask about your family, like who once fell in the pool. You won't be asked your own questions.</p><div id="list"></div>
+<label>Question<input id="q" maxlength="140" autocomplete="off"></label><label>Right answer<input id="a" maxlength="60" autocomplete="off"></label><label>Wrong answers, if you want them<input id="w0" maxlength="60" autocomplete="off"></label><input id="w1" maxlength="60" autocomplete="off" aria-label="Second wrong answer"><input id="w2" maxlength="60" autocomplete="off" aria-label="Third wrong answer">
+<p id="qe" role="alert"></p><button class="plain" id="add">Add this question</button></section>
+<section><h2>Dares and forfeits</h2><label>Dares, one per line<textarea id="d" rows="3" placeholder="Do your impression of Grandad finding his glasses"></textarea></label><label>Forfeits, one per line<textarea id="f" rows="3" placeholder="Do the washing-up after breakfast"></textarea></label></section>
+<section><h2>Gossip</h2><label>One thing per line<textarea id="g" rows="3" placeholder="Dad says he isn't asleep, he's resting his eyes."></textarea></label></section>
+<section class="codes"><h2>Send it</h2><p>This turns everything into one code, so nobody can read your answers by accident. Send it to whoever is setting up the game. If you add more later, just send it again.</p><button id="send">Send my code</button><p id="msg" role="status"></p><textarea id="out" rows="3" readonly hidden aria-label="Your code"></textarea></section>
+</main>
+<script src="../quests.js"></script>
+<script src="write.js"></script>
+</body>
+</html>
