@@ -60,7 +60,7 @@ function boardSVG() {
   <path d="M500 560c-26-26-76-22-92 6-9 15-26 12-34 0 4 44 98 48 126 14 28 34 122 30 126-14-8 12-25 15-34 0-16-28-66-32-92-6z" fill="#24103f"/>
   <path d="M446 610q54 34 108 0-10 46-54 46t-54-46z" fill="#7a1230"/><path d="M462 619l9 22 11-15zM538 619l-9 22-11-15z" fill="#fff"/></g>
   <g id="hourh"><path d="M489 500L493 380 500 352 507 380 511 500z" fill="#a32150"/></g><g id="minh"><path d="M492 512L496 300 500 276 504 300 508 512z" fill="#08282c"/></g><circle cx="500" cy="500" r="21" fill="#c58f2b"/><circle cx="500" cy="500" r="9" fill="#08282c"/>
-  <g id="loot" pointer-events="none"></g><g id="glow"></g><g id="toks"></g></svg>`;
+  <g id="land" pointer-events="none"></g><g id="loot" pointer-events="none"></g><g id="glow"></g><g id="toks"></g></svg>`;
 }
 
 const countSVG = () => `<svg class="count" viewBox="0 0 400 470" role="img" aria-label="Count Down, a clock-faced villain in a cape">

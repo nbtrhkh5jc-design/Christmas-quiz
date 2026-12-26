@@ -43,6 +43,7 @@ function setup() {
   <fieldset><legend>How long?</legend><div class="seg">${[[60, "1 hour"], [90, "90 minutes"], [120, "2 hours"], ["at", "Finish at a set time"]].map(([v, t]) => `<label><input type="radio" name="len" value="${v}" ${v === 120 ? "checked" : ""}><span>${t}</span></label>`).join("")}</div><div id="atbox" hidden><label class="lab" for="at">Pretend midnight strikes at</label><input type="time" id="at" value="21:30"></div></fieldset>
   <div class="btns" style="margin-top:16px"><button type="button" class="btn plain" id="fam" style="margin:0"></button><button type="button" class="btn plain" id="vox" style="margin:0"></button><button type="button" class="btn plain" id="share" style="margin:0">Let everyone write questions, or back up</button></div>
   <label class="tick"><input type="checkbox" id="tv" ${store.get("tv", true) ? "checked" : ""}><span>We're showing the game on a TV with AirPlay. Remind us to turn it off for private moments.</span></label>
+  <label class="tick"><input type="checkbox" id="own" ${store.get("own", true) ? "checked" : ""}><span>Buy squares, charge rent and battle for them with dice</span></label>
   <details><summary>Prizes</summary><label class="lab" for="prize1">The winner</label><input type="text" id="prize1" maxlength="80"><label class="lab" for="prize2">Last place</label><input type="text" id="prize2" maxlength="80"></details>
   <details><summary>Add your own dares and forfeits</summary><label class="lab" for="owndares">Dares, one per line</label><textarea id="owndares" rows="3" placeholder="Do your impression of Grandad finding his glasses"></textarea><label class="lab" for="ownforfeits">Forfeits, one per line</label><textarea id="ownforfeits" rows="3" placeholder="Do the washing-up after breakfast"></textarea><p class="hint">Saved on this device only.</p></details>
   <details><summary>Hide a real treasure</summary><p class="hint">Hide a prize somewhere in the house and type in where it is. When the family opens the vault, the Count gives the place away and everyone races to find it. Type it before you turn AirPlay on.</p><div id="trbox"></div></details>
@@ -51,6 +52,7 @@ function setup() {
   names.forEach((n, i) => { $("#name" + i).value = n; }); if (!Live.off) lobby();
   for (const k of ["owndares", "ownforfeits"]) { $("#" + k).value = store.get(k, ""); $("#" + k).oninput = e => store.set(k, e.target.value); }
   for (const [k, d] of [["prize1", "Chooses the New Year's Day film"], ["prize2", "Makes the hot chocolates"]]) { $("#" + k).value = store.get(k, d); $("#" + k).oninput = e => store.set(k, e.target.value); }
+  $("#own").onchange = e => store.set("own", e.target.checked);
   $("#tv").onchange = e => store.set("tv", e.target.checked);
   const famLabel = () => { const n = family().length + gossip().length; $("#fam").textContent = n ? `Family questions and gossip (${n} added)` : "Add family questions and gossip"; }; famLabel(); $("#fam").onclick = async () => { await familyEditor(); famLabel(); };
   $("#share").onclick = async () => { if (await shareCard()) return setup(); famLabel(); };
@@ -65,7 +67,7 @@ function setup() {
     if (players.length < 2) { $("#serr").textContent = "You need at least two players."; return; }
     const v = new FormData(e.target).get("len"); let mins = +v, endAt = 0;
     if (v === "at") { const [h, m] = $("#at").value.split(":").map(Number), d = new Date(); d.setHours(h, m, 0, 0); if (d < Date.now()) d.setDate(d.getDate() + 1); mins = (d - Date.now()) / 6e4; endAt = +d; if (!(mins >= 45 && mins <= 300)) { $("#serr").textContent = "Pick a finish time between 45 minutes and 5 hours from now."; return; } }
-    S = upgrade({ players, turn: 0, turns: 0, el: 0, len: mins - FINALE, endAt, next: 14, queue: makeQueue(players.length), rule: "", half: false, late: false, seen: [], capsule: [] });
+    S = upgrade({ own: store.get("own", true), players, turn: 0, turns: 0, el: 0, len: mins - FINALE, endAt, next: 14, queue: makeQueue(players.length), rule: "", half: false, late: false, seen: [], capsule: [] });
     begin(false);
   };
 }
@@ -75,7 +77,7 @@ let pids = store.get("pids", ["", "", "", ""]);
 const same = (a, b) => !!letters(a) && letters(a) === letters(b);
 function lobby() {
   if (!Live.code) Live.start(store.get("code", "") || (() => { const c = Array.from({ length: 4 }, () => pick([..."ABCDEFGHJKMNPQRSTUVWXYZ"])).join(""); store.set("code", c); return c; })(), {
-    find: id => S?.players.find(p => p.pid === id), players: () => S?.players || [], extra: p => ({ loot: p.loot.map(icon).join(""), mine: idle && P() === p && $("#sheet").hidden, who: P().name, sparks: p.sparks }), join: joined, msg: phoneSays, lost: () => S ? render() : seatMarks(), status: t => { const b = $("#jstat"); if (b) b.textContent = t; }
+    find: id => S?.players.find(p => p.pid === id), players: () => S?.players || [], extra: p => ({ loot: p.loot.map(icon).join("") + (squaresOf(p) ? ` 🚩${squaresOf(p)}` : ""), mine: idle && P() === p && $("#sheet").hidden, who: P().name, sparks: p.sparks }), join: joined, msg: phoneSays, lost: () => S ? render() : seatMarks(), status: t => { const b = $("#jstat"); if (b) b.textContent = t; }
   });
   let qr = ""; try { const q = qrcode(0, "M"); q.addData(Live.url); q.make(); qr = q.createSvgTag({ cellSize: 4, margin: 3, scalable: true }); } catch (e) { console.error(e); }
   $("#join").innerHTML = `<div class="qr" role="img" aria-label="QR code to join on a phone">${qr}</div><div><p>Scan to join on your phone</p><b>${Live.code}</b><p id="jstat" role="status"></p></div>`;
@@ -136,7 +138,7 @@ function treasureBox() {
 /* fill in anything a game saved by an older version doesn't have */
 function upgrade(g) {
   if (g.endAt && g.endAt < Date.now()) g.endAt = 0;
-  g.goal ??= Math.round(g.len * .5 * g.players.length + 28); g.famSeen ??= []; g.gosSeen ??= []; g.missions ??= 0;
+  g.own ??= false; g.land ??= {}; g.goal ??= Math.round(g.len * .5 * g.players.length + 28); g.famSeen ??= []; g.gosSeen ??= []; g.missions ??= 0;
   g.players.forEach(p => { p.loot ??= []; p.grudges ??= []; p.q ??= null; p.m ??= ""; p.isNew ??= false; p.st.mission ??= 0; p.st.lock ??= 0; }); if (!g.loot) { g.loot = {}; g.pool = shuffle([...TRINKETS.keys(), ...TRINKETS.keys()]); scatter(g); } return g;
 }
 /* ---- trinkets: the Count's belongings, dropped round the board. Two of each, so later on the only way to get more is to steal ---- */
@@ -147,6 +149,54 @@ function scatter(g) {
     const near = i => Object.keys(g.loot).some(j => { const d = Math.abs(i - j); return Math.min(d, 24 - d) < 3; }), free = SQUARES.map((_, i) => i).filter(i => i && g.loot[i] === undefined && !g.players.some(p => p.pos === i)), far = free.filter(i => !near(i));
     g.loot[pick(far.length ? far : free)] = g.pool.pop();
   }
+}
+/* ---- squares: buy them, charge rent, and roll dice to take them from each other ---- */
+const PRICE = 2, TOPGUARD = 3, QUARTER = ["XII to III", "III to VI", "VI to IX", "IX to XII"];
+const mineAt = i => S.land[i] && S.players[S.land[i].o], squaresOf = p => Object.values(S.land).filter(L => S.players[L.o] === p).length;
+/* a player rules a quarter of the clock with three squares in it, if nobody else has as many */
+const ruler = q => { const n = S.players.map((_, k) => Object.entries(S.land).filter(([i, L]) => i / 6 >> 0 === q && L.o === k).length), m = Math.max(...n); return m > 2 && n.filter(x => x === m).length === 1 ? S.players[n.indexOf(m)] : null; };
+const rules = p => [0, 1, 2, 3].filter(q => ruler(q) === p), rentAt = i => S.land[i].n + (ruler(i / 6 >> 0) === mineAt(i) ? 2 : 0);
+const squareName = i => `${TYPES[SQUARES[i]].name} square`, guards = n => n === 1 ? "1 guard" : n + " guards", dice2 = a => `<div class="roll">${a.map(die).join("")}</div>`, rolls = n => Array.from({ length: n }, () => 1 + rnd(6)).sort((a, b) => b - a);
+function drawLand() {
+  const s = Math.PI / 12, arc = (i, r) => { const [a, b] = pol(i * s - s / 2 + .02, r), [c, d] = pol(i * s + s / 2 - .02, r); return `M${f1(a)} ${f1(b)}A${r} ${r} 0 01${f1(c)} ${f1(d)}`; };
+  $("#land").innerHTML = Object.entries(S.land).map(([i, L]) => `<path d="${arc(+i, 481)}" fill="none" stroke="#042429" stroke-width="28"/><path d="${arc(+i, 481)}" fill="none" stroke="${COLORS[S.players[L.o].tok]}" stroke-width="20"/>` + Array.from({ length: L.n }, (_, k) => { const [x, y] = pol(i * s + (k - (L.n - 1) / 2) * .05, 481); return `<circle cx="${f1(x)}" cy="${f1(y)}" r="8" fill="#fff" stroke="#08282c" stroke-width="3"/>`; }).join("")).join("");
+}
+/* landing on a square somebody owns */
+async function toll(p) {
+  const i = p.pos, L = S.land[i], me = S.players.indexOf(p); if (!S.own || !L) return;
+  if (L.o === me) { if (L.n < TOPGUARD) { L.n++; Snd.play("bing"); float(`${p.name} adds a guard`); render(); await sleep(700); } return; }
+  const o = mineAt(i), rent = rentAt(i), g = gen, v = await ask({ type: "duel", title: `${o.name}'s square`, to: [p], html: big(`${p.name}, pay ${o.name} ${s_(rent)} rent, or fight for the square?`) + `<p>You'd roll 2 dice. ${esc(o.name)} has ${guards(L.n)}, so rolls ${L.n}. The highest dice wins, and a tie goes to ${esc(o.name)}. Lose and you still pay the rent.</p>`, btns: [{ t: `Pay ${s_(rent)}`, v: 0, c: "plain" }, { t: "Fight for it!", v: 1, c: "gold" }] }); if (!alive(g)) return;
+  if (v) {
+    const a = rolls(2), d = rolls(L.n); Snd.play("dice"); await ask({ type: "duel", title: `${p.name} rolls a ${a[0]}`, to: [o], html: dice2(a) + big(`${o.name}, roll a ${a[0]}${a[0] < 6 ? " or higher" : ""} to hold them off.`), btns: [{ t: "Roll to defend", c: "gold" }] }); if (!alive(g)) return;
+    const won = a[0] > d[0]; Snd.play("dice"); if (won) { L.o = me; L.n = 1; p.st.war = (p.st.war || 0) + 1; }
+    await ask({ type: "duel", title: won ? "The square falls!" : "The guards hold!", html: `<div class="versus"><span>${esc(p.name)}${dice2(a)}</span><span>${esc(o.name)}${dice2(d)}</span></div>` + big(won ? `${p.name} takes the ${squareName(i)} from ${o.name}.` : `${o.name} keeps the square, and ${p.name} pays the rent.`), btns: [{ t: "Carry on", c: "gold" }] }); if (!alive(g)) return; if (won) { Snd.play("good"); render(); return; }
+  }
+  const n = Math.min(rent, p.sparks); p.sparks -= n; o.sparks += n; float(n ? `${p.name} pays ${o.name} ${s_(n)}` : `${p.name} has nothing to pay with`, true); Snd.play("bad"); render(); await sleep(700);
+}
+async function claim(p, i) {
+  if (!S.own || !i || p.pos !== i || S.land[i] || p.sparks < PRICE) return; const g = gen, told = S.ownTold; S.ownTold = true;
+  const v = await ask({ type: "luck", title: "Nobody owns this square", to: [p], html: big(`${p.name}, buy the ${squareName(i)} for ${s_(PRICE)}?`) + (told ? "" : "<p>Anyone who lands here pays you rent or has to fight you for it. Land here again to add a guard. Own three squares in the same quarter of the clock and the rent goes up. Every square is worth 2 sparks at the end.</p>"), btns: [{ t: "Buy it", v: 1, c: "gold" }, { t: "No thanks", v: 0, c: "plain" }] }); if (!alive(g) || !v) return;
+  const had = rules(p).length; p.sparks -= Math.min(PRICE, p.sparks); S.land[i] = { o: S.players.indexOf(p), n: 1 }; Snd.play("good"); float(rules(p).length > had ? `${p.name} rules ${QUARTER[i / 6 >> 0]}!` : `${p.name} buys the ${squareName(i)}`); render();
+}
+/* resolves true when they're out in time to take their turn */
+async function tower(p) {
+  const g = gen, v = await ask({ type: "forfeit", title: "Locked in the clock tower", to: [p], html: big(`${p.name}, how are you getting out?`) + "<p>Get the question wrong and you miss this turn, then the Count gets bored and lets you go.</p>", btns: [{ t: "Answer a question", v: 1, c: "gold" }, { t: `Bribe the guard: ${s_(2)}`, v: 0, c: "plain", off: p.sparks < 2 }] }); if (!alive(g)) return false; p.jail = false;
+  if (!v) { lose(p, 2); return true; } const ok = await askQ(p, "Answer to escape"); if (!alive(g)) return false; float(ok ? `${p.name} is free!` : `${p.name} misses a turn`, !ok); render(); return ok;
+}
+async function auction(k) {
+  const free = SQUARES.map((_, i) => i).filter(i => i && !S.land[i]), lots = [S.pool.length && "loot", S.own && free.length && "square"].filter(Boolean), lot = lots.length ? pick(lots) : "shield", n = lot === "loot" ? S.pool.pop() : pick(free.length ? free : [0]), what = lot === "loot" ? TRINKETS[n][1] : lot === "square" ? `the ${squareName(n)} near ${["XII", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI"][Math.round(n / 2) % 12]}` : "a shield", g = gen;
+  await ask({ ...k, html: (lot === "loot" ? `<p class="emo">${icon(n)}</p>` : "") + big(`For sale: ${what}.`) + "<p>Everyone makes one secret bid. The highest wins and pays up. Everybody else keeps their sparks.</p>", btns: [{ t: "Start the bidding", c: "gold" }] }); if (!alive(g)) return;
+  const R = await inSecret(S.players, p => ({ type: "luck", title: "Your secret bid", html: big(`How much for ${what}?`) + `<p>You have ${s_(p.sparks)}.</p>`, btns: [0, 1, 2, 3, 4, 6, 8, 10].filter(b => b <= p.sparks).map(b => ({ t: b ? s_(b) : "No bid", v: b, c: b ? "gold" : "plain" })) }), "Going once...", "Bid in secret on your phones."); if (!alive(g)) return;
+  const bids = S.players.map(p => [p, R.get(p) || 0]), top = Math.max(...bids.map(b => b[1])), tied = bids.filter(b => b[1] === top).map(b => b[0]), w = top ? pick(tied) : null;
+  await ask({ type: "luck", title: w ? `Sold to ${w.name}!` : "Nobody wants it", html: `<div class="res">${bids.map(([p, b]) => `<div class="${p === w ? "win" : ""}"><span>${esc(p.name)}</span><span>${b ? s_(b) : "No bid"}</span></div>`).join("")}</div>` + (tied.length > 1 && w ? "<p>It was a tie, so the Count tossed a coin.</p>" : ""), btns: [{ t: "Carry on", c: "gold" }] }); if (!alive(g)) return;
+  if (!w) { if (lot === "loot") { S.pool.push(n); scatter(S); } return render(); }
+  w.sparks = Math.max(0, w.sparks - top); if (lot === "loot") w.loot.push(n); else if (lot === "square") S.land[n] = { o: S.players.indexOf(w), n: 1 }; else w.shield = true; Snd.play("good"); render();
+}
+/* the Count tries to take a square from whoever owns the most */
+async function invasion(k) {
+  const most = by(squaresOf), g = gen, its = Object.keys(S.land).filter(i => mineAt(i) === most), i = pick(its), L = S.land[i], a = rolls(2), d = rolls(L.n + 1);
+  await ask({ ...k, to: [most], html: big(`He's after ${most.name}'s ${squareName(i)}. He rolls a ${a[0]}.`) + dice2(a) + `<p>${esc(most.name)}, you have ${guards(L.n)} and you're fighting too, so you roll ${L.n + 1} dice. Match him or beat him to win 3 sparks.</p>`, btns: [{ t: "Defend it!", c: "gold" }] }); if (!alive(g)) return; Snd.play("dice");
+  const held = d[0] >= a[0]; if (!held) delete S.land[i]; await ask({ type: "count", title: held ? "He runs away!" : "The square is lost", html: dice2(d) + big(held ? `${most.name} sends the Count packing.` : "The Count moves in, breaks a chair and leaves. Anyone can buy the square now."), btns: [{ t: "Carry on", c: "gold" }] }); if (!alive(g)) return; if (held) gain(most, 3); render();
 }
 const lootChips = L => `<div class="chips">${L.map((x, i) => `<button class="chip" data-l="${i}"><span class="ico">${icon(x.k)}</span>${esc(x.t)}</button>`).join("")}</div>`;
 const lootOf = o => [...new Set(o.loot)].map(k => ({ o, k, t: `${o.name}'s ${thing(k)}` }));
@@ -173,8 +223,8 @@ async function spoils(w, l) {
   moveLoot(l, w, x.k); float(`${w.name} takes ${l.name}'s ${thing(x.k)}!`);
 }
 async function countLoot() {
-  if (!S.players.some(p => p.loot.length)) return; const full = p => new Set(p.loot).size === TRINKETS.length, worth = p => p.loot.length * 2 + (full(p) ? 10 : 0);
-  await ask({ type: "luck", title: "Turn out your pockets", say: "My bell! My cog! You've had them all night? You're worse than I am. I'm almost proud.", html: `<div class="res">${S.players.map(p => `<div><span>${esc(p.name)} ${p.loot.map(icon).join(" ")}${full(p) ? "<small>All six! 10 extra</small>" : ""}</span><span>${s_(worth(p))}</span></div>`).join("")}</div>`, btns: [{ t: "Cash them in", c: "gold" }] });
+  if (!S.players.some(p => p.loot.length || squaresOf(p))) return; const full = p => new Set(p.loot).size === TRINKETS.length, worth = p => p.loot.length * 2 + (full(p) ? 10 : 0) + squaresOf(p) * 2 + rules(p).length * 5;
+  await ask({ type: "luck", title: "Counting up", say: "My bell! My cog! My lovely squares! You've had them all night? You're worse than I am. I'm almost proud.", html: `<div class="res">${S.players.map(p => `<div><span>${esc(p.name)} ${p.loot.map(icon).join(" ")}${full(p) ? "<small>All six trinkets: 10 extra</small>" : ""}${squaresOf(p) ? `<small>${squaresOf(p) === 1 ? "1 square" : squaresOf(p) + " squares"}${rules(p).length ? `, and rules ${rules(p).map(q => QUARTER[q]).join(" and ")}: ${rules(p).length * 5} extra` : ""}</small>` : ""}</span><span>${s_(worth(p))}</span></div>`).join("")}</div>`, btns: [{ t: "Cash them in", c: "gold" }] });
   S.players.forEach((p, i) => { p.boost = false; if (worth(p)) gain(p, worth(p), i); });
 }
 /* ---- family questions and gossip: typed in by the family, kept on this device ---- */
@@ -241,7 +291,7 @@ function voicePicker() {
 const famFor = p => S.practice ? [] : family().filter(x => !S.famSeen.includes(hash(x.q)) && !(p && x.not && letters(x.not) === letters(p.name)));
 function makeQueue(n, again) {
   const ok = POPS.filter(p => (n === 4 || p.kind !== "teams") && !(again && p.kind === "capsule"));
-  const g = id => ok.find(p => p.id === id), special = ["rule1", "rule2", "rule3", "capsule"];
+  const g = id => ok.find(p => p.id === id), special = ["rule1", "rule2", "rule3", "capsule", "auction", "invade"];
   const fav = ["snow", "emoji1", "creep", "said", "rockets", "drawit", "emoji2", "tug"], loved = [...shuffle(fav.slice(0, 3)), ...shuffle(fav.slice(3))].filter(id => g(id) && (id !== "tug" || n === 4)).map(g);
   const big = shuffle(ok.filter(p => p.big && p.id !== "capsule" && !fav.includes(p.id))), sm = shuffle(ok.filter(p => !p.big && !special.includes(p.id)));
   const early = ["tax", "trial", "bargain"], held = sm.filter(p => early.includes(p.id)); // these need a clear leader, so not too soon
@@ -250,6 +300,7 @@ function makeQueue(n, again) {
   while (big.length || sm.length) { if (sm.length) q.push(sm.shift()); if (big.length) q.push(big.shift()); }
   q.splice(5, 0, g("rule2")); q.splice(9, 0, g("rule3"));
   const out = q.filter(Boolean); [1, 3, 5, 6, 8, 10, 11, 13].forEach((at, i) => loved[i] && out.splice(at, 0, loved[i])); // the family's favourites always turn up in the first two hours
+  [[4, "auction"], [9, "invade"], [15, "auction"]].forEach(([i, id]) => out.splice(i, 0, g(id)));
   return out.map(p => p.id);
 }
 
@@ -281,13 +332,13 @@ function place() {
 }
 function render() {
   if (!S || $("#table").hidden) return;
-  $("#who").innerHTML = S.players.map((p, i) => { const bits = [p.tag && "Forfeit: " + p.tag, p.shield && "shield", p.boost && "next win doubled", p.passes + (p.passes === 1 ? " pass" : " passes"), p.pid && !Live.off && !Live.has(p) && "phone not connected"].filter(Boolean); return `<div class="pl ${i === S.turn ? "on" : ""}">${token(p.tok)}<span><strong>${esc(p.name)}</strong><small>${esc(bits.join(", "))}</small>${p.loot.length ? `<span class="loot" role="img" aria-label="${esc("Trinkets: " + p.loot.map(thing).join(", "))}">${p.loot.map(icon).join("")}</span>` : ""}</span><span class="num"><b>${p.sparks}</b>${p.q ? `<span class="pips" role="img" aria-label="${p.q.step} of 5 locks open">${[0, 1, 2, 3, 4].map(k => `<i class="${k < p.q.step ? "on" : ""}"></i>`).join("")}</span>` : ""}</span></div>`; }).join("");
+  $("#who").innerHTML = S.players.map((p, i) => { const bits = [p.tag && "Forfeit: " + p.tag, p.shield && "shield", p.boost && "next win doubled", p.jail && "locked in the clock tower", squaresOf(p) && (squaresOf(p) === 1 ? "1 square" : squaresOf(p) + " squares"), rules(p).length && "rules " + rules(p).map(q => QUARTER[q]).join(" and "), p.passes + (p.passes === 1 ? " pass" : " passes"), p.pid && !Live.off && !Live.has(p) && "phone not connected"].filter(Boolean); return `<div class="pl ${i === S.turn ? "on" : ""}">${token(p.tok)}<span><strong>${esc(p.name)}</strong><small>${esc(bits.join(", "))}</small>${p.loot.length ? `<span class="loot" role="img" aria-label="${esc("Trinkets: " + p.loot.map(thing).join(", "))}">${p.loot.map(icon).join("")}</span>` : ""}</span><span class="num"><b>${p.sparks}</b>${p.q ? `<span class="pips" role="img" aria-label="${p.q.step} of 5 locks open">${[0, 1, 2, 3, 4].map(k => `<i class="${k < p.q.step ? "on" : ""}"></i>`).join("")}</span>` : ""}</span></div>`; }).join("");
   $("#board").dataset.mood = mood();
   $("#law").innerHTML = S.rule ? `<div class="law"><span>The Count's law: ${esc(S.rule)}</span><button id="caught">Caught!</button></div>` : "";
   if (S.rule) $("#caught").onclick = async () => { if (!idle || !$("#sheet").hidden) return; const g = gen, w = await who({ type: "count", title: "Who broke the law?", text: S.rule, none: "False alarm" }); if (alive(g) && w[0]) { lose(w[0], 1); grudge(w[0], "broke my law"); } };
   const f = fund(), G = goal(); $("#fundn").textContent = f >= G ? `${f}, enough to light them!` : `${f} of ${G}`; $("#fundb").style.width = Math.min(100, f / G * 100) + "%";
   $("#loot").innerHTML = Object.entries(S.loot).map(([i, k]) => { const [x, y] = pol(i * Math.PI / 12, 338); return `<circle cx="${f1(x)}" cy="${f1(y)}" r="28" fill="#fff" stroke="#ffcf5c" stroke-width="5"/><text x="${f1(x)}" y="${f1(y + 11)}" text-anchor="middle" font-size="32">${icon(k)}</text>`; }).join("");
-  place(); clock(); Live.turn();
+  drawLand(); place(); clock(); Live.turn();
 }
 function clock() {
   const r = Math.max(0, S.len - S.el), m = Math.floor(r), s = Math.floor((r - m) * 60);
@@ -439,6 +490,8 @@ const squares = {
     if (c.fx === "gain") gain(p, c.n); else if (c.fx === "lose") lose(p, c.n, true);
     else if (c.fx === "shield" || c.fx === "boost") { p[c.fx] = true; render(); } else if (c.fx === "pass") { p.passes++; render(); }
     else if (c.fx === "again") S.again = true;
+    else if (c.fx === "jail") { p.jail = true; Snd.play("bad"); render(); }
+    else if (c.fx === "rents") gain(p, 2 + squaresOf(p));
     else if (c.fx === "pinch") { if (S.players.some(o => o !== p && o.loot.length)) await pinch(p, true); else { await ask({ type: "luck", title: "Nothing to steal", html: big("Nobody has a trinket yet, so take 2 sparks instead."), btns: [{ t: "Fair enough", c: "gold" }] }); gain(p, 2); } }
     else if (c.fx === "steal") { const o = await choose("Steal from who?"), n = lose(o, c.n, true); if (n) { p.sparks += n; render(); } }
     else if (c.fx === "give") { const o = await choose("Give sparks to who?"), n = Math.min(c.n, p.sparks); p.sparks -= n; o.sparks += n; gain(p, 4); }
@@ -492,6 +545,8 @@ async function pop(E) {
       else { await ask({ ...k, say: say2, html: big(`${p.name} must do a forfeit to be crossed out of the book.`), btns: [{ t: "Fine", c: "gold" }] }); p.grudges = []; await forfeit(p, "the Count's revenge"); } }
   }
   else if (E.kind === "rule") { S.rule = draw(cards("rules", RULES)); await ask({ ...k, html: big(S.rule) + `<p>The law lasts until the Count comes back. When someone breaks it, tap <b>Caught!</b> beside the board and they lose a spark.</p>`, btns: [{ t: "We'll obey", c: "gold" }] }); render(); }
+  else if (E.kind === "auction" || E.kind === "invade" && !Object.keys(S.land).length) { const A = POPS.find(x => x.id === "auction"); await auction({ type: "count", title: A.t, say: A.say }); }
+  else if (E.kind === "invade") await invasion(k);
   else if (E.kind === "tax") { const a = leader(), b = last(), v = await ask({ ...k, to: [a], html: big(`${a.name}, give 3 sparks to ${b.name} or do a forfeit.`), btns: [{ t: "Hand over 3 sparks", v: 0, off: a.sparks < 3 }, { t: "Do a forfeit", v: 1, c: "gold" }] }); if (v) await forfeit(a, "tax bill"); else { const n = lose(a, 3, true); b.sparks += n; render(); } }
   else if (E.kind === "shuffle") { await ask({ ...k, html: big("Everyone's piece jumps to somebody else's square. Hold on to your hats."), btns: [{ t: "Do your worst", c: "gold" }] }); const pos = S.players.map(p => p.pos), d = 1 + rnd(pos.length - 1); S.players.forEach((p, i) => { p.pos = pos[(i + d) % pos.length]; }); Snd.play("hop", 8); render(); }
   else if (E.kind === "bargain") {
@@ -833,7 +888,7 @@ async function secondHalf() {
 let popWaiter = null, idle = false; // idle: waiting for a tap beside the board, so it is safe to open a card
 async function begin(resumed) {
   const g = ++gen; Live.clear(); S.pause = false; S.over = false; kept = null; shots = resumed ? store.get("photos", []) : []; if (!resumed) store.del("photos"); table(); keepAwake();
-  if (!resumed) { await entrance(); await ask({ type: "count", title: "The Count has stolen midnight", say: fill(COUNT.hello, ctx(P())), html: `<p class="big">Win sparks on the board. If the family has ${goal()} between you when the clock strikes, the fireworks light and midnight is saved.</p><p>Pick up the trinkets he dropped round the board. They're worth sparks at the end, and you can steal them from each other.</p><p>Most sparks wins the night. The winner: ${esc(store.get("prize1", "Chooses the New Year's Day film"))}. Last place: ${esc(store.get("prize2", "Makes the hot chocolates"))}.</p>`, btns: [{ t: "Take it back!", c: "gold" }] }); }
+  if (!resumed) { await entrance(); await ask({ type: "count", title: "The Count has stolen midnight", say: fill(COUNT.hello, ctx(P())), html: `<p class="big">Win sparks on the board. If the family has ${goal()} between you when the clock strikes, the fireworks light and midnight is saved.</p><p>Pick up the trinkets he dropped round the board. They're worth sparks at the end, and you can steal them from each other.</p>${S.own ? "<p>Buy the squares you land on. Anyone who lands there pays you rent, or rolls the dice to take the square off you.</p>" : ""}<p>Most sparks wins the night. The winner: ${esc(store.get("prize1", "Chooses the New Year's Day film"))}. Last place: ${esc(store.get("prize2", "Makes the hot chocolates"))}.</p>`, btns: [{ t: "Take it back!", c: "gold" }] }); }
   while (alive(g)) {
     if (S.el >= S.len) return finale(g);
     if (!S.env && S.turns >= S.players.length) { await envelopes(); if (!alive(g)) return; }
@@ -853,6 +908,7 @@ async function turn(g) {
   else if (p.grudges.length && r < .45) { c.deed = pick(p.grudges).deed; bank = COUNT.grudge; }
   else if (S.turns > 3 && r < .65) bank = COUNT[mood()]; else if (p === leader() && p.sparks > 8 && r < .75) bank = COUNT.leader; else if (p === last() && S.turns > 5 && r < .85) bank = COUNT.last_;
   const line = fill(pick(bank), c); if (clueReady(p) && !p.q.told?.includes(p.q.step)) { (p.q.told ??= []).push(p.q.step); p.isNew = p.q.step > 0 || p.isNew; }
+  if (p.jail && (!await tower(p) || !alive(g))) return;
   let popped = false;
   for (;;) {
     $("#act").innerHTML = `<h2>${esc(p.name)}'s turn</h2><p class="say">“${esc(line)}”</p>${p.q?.own && p.isNew && clueReady(p) ? `<p class="note">${esc(p.name)}, there's a clue waiting on your own screen.</p>` : ""}${p.q && !p.q.own && p.q.step === 1 && clueReady(p) ? `<p class="note">A note for ${esc(p.name)} has fallen out of the clock: <b>${esc(p.q.steps[1].code)}</b></p>` : ""}<div class="go"><button class="btn" id="roll">Roll the dice</button>${p.q && !(p.q.own && Live.has(p)) ? `<button class="btn ${p.isNew ? "gold" : "quiet"}" id="sec">${p.q.own ? "Enter a code" : p.isNew ? "My secrets (new)" : "My secrets"}</button>` : ""}</div>`; if (!popped && S.turns && Math.random() < .55) speak(line);
@@ -861,7 +917,7 @@ async function turn(g) {
   }
   hush(); const n = S.dice?.shift() || 1 + rnd(6); Snd.play("dice"); $("#act").innerHTML = `<div id="dd">${die(6)}</div>`; $("#dd svg").classList.add("roll");
   for (let i = 0; i < 6; i++) { await sleep(110); if (!alive(g)) return; $("#dd").innerHTML = die(1 + rnd(6)); $("#dd svg").classList.add("roll"); } $("#dd").innerHTML = die(n);
-  const a = (p.pos + n) % 24, b = (p.pos - n + 24) % 24, T = i => { const m = S.players.filter(o => o !== p && o.pos === i && o.loot.length); return TYPES[SQUARES[i]].name + (S.loot[i] === undefined ? "" : " " + icon(S.loot[i])) + (m.length ? `<small>Steal from ${esc(m.map(o => o.name).join(" or "))}</small>` : ""); };
+  const a = (p.pos + n) % 24, b = (p.pos - n + 24) % 24, T = i => { const m = S.players.filter(o => o !== p && o.pos === i && o.loot.length); return TYPES[SQUARES[i]].name + (S.loot[i] === undefined ? "" : " " + icon(S.loot[i])) + (!S.own || !i ? "" : !S.land[i] ? "<small>For sale</small>" : `<small>${mineAt(i) === p ? "Yours" : `${esc(mineAt(i).name)}'s: rent ${rentAt(i)}`}</small>`) + (m.length ? `<small>Steal from ${esc(m.map(o => o.name).join(" or "))}</small>` : ""); };
   $("#glow").innerHTML = [a, b].map(i => { const [x, y] = pol(i * Math.PI / 12, 418); return `<circle cx="${f1(x)}" cy="${f1(y)}" r="66" fill="none" stroke="#fff" stroke-width="9"/>`; }).join("");
   idle = true; const dir = await new Promise(res => {
     $("#act").innerHTML = `<div class="way"><div id="dd">${die(n)}</div><h2>Which way, ${esc(p.name)}?</h2></div><div class="row"><button class="btn plain" id="back"><small>Back ${n}</small>${T(b)}</button><button class="btn" id="fwd"><small>Forward ${n}</small>${T(a)}</button></div>`;
@@ -869,8 +925,8 @@ async function turn(g) {
     $("#board").onclick = e => { const i = +(e.target.closest(".sq")?.dataset.i ?? -1); if (i === a) res(1); else if (i === b) res(-1); };
   });
   idle = false; if (!alive(g)) return; $("#board").onclick = null; $("#glow").innerHTML = ""; $("#act").innerHTML = `<h2>${esc(p.name)} moves ${n}</h2>`;
-  for (let i = 0; i < n; i++) { p.pos = (p.pos + dir + 24) % 24; Snd.play("hop", i); place(); await sleep(230); if (!alive(g)) return; }
-  await sleep(250); if (!alive(g)) return; await pickUp(p); if (!alive(g)) return; await pinch(p); if (!alive(g)) return; await squares[SQUARES[p.pos]](p);
+  for (let i = 0; i < n; i++) { p.pos = (p.pos + dir + 24) % 24; Snd.play("hop", i); place(); if (S.own && dir > 0 && !p.pos && i < n - 1) { p.sparks += 2; float(`${p.name} passes midnight and collects 2 sparks`); render(); } await sleep(230); if (!alive(g)) return; }
+  await sleep(250); if (!alive(g)) return; await pickUp(p); if (!alive(g)) return; await pinch(p); if (!alive(g)) return; const here = p.pos; await toll(p); if (!alive(g)) return; await squares[SQUARES[here]](p); if (alive(g)) await claim(p, here);
 }
 
 /* ---- the end ---- */
@@ -899,7 +955,7 @@ async function strike(g, from, next) {
 }
 function end(w, won) {
   const F = $("#full"), rank = S.players.slice().sort((a, b) => b.sparks - a.sparks), tied = rank.filter(p => p.sparks === rank[0].sparks);
-  const aw = [["dare", "Daredevil", "Dares done"], ["q", "Brainbox", "Questions right"], ["forfeit", "Best sport", "Forfeits done"], ["duel", "Duel champion", "Duels won"], ["late", "Last-minute hero", "Sparks won in the final stretch"], ["mission", "Master spy", "Secret missions done"], ["lock", "Escape artist", "Clues cracked"], ["steal", "Light fingers", "Trinkets taken"], ["pass", "Chief chicken", "Passes used"], ["emoji", "Emoji expert", "Emoji puzzles solved"], ["traitor", "The Count's traitor", ""]].map(([k, t, l]) => { const p = by(o => o.st[k] || 0); return p.st[k] ? [t, p.name, l ? `${l}: ${p.st[k]}` : "Working for him since half-time"] : null; }).filter(Boolean);
+  const aw = [["dare", "Daredevil", "Dares done"], ["q", "Brainbox", "Questions right"], ["forfeit", "Best sport", "Forfeits done"], ["duel", "Duel champion", "Duels won"], ["late", "Last-minute hero", "Sparks won in the final stretch"], ["mission", "Master spy", "Secret missions done"], ["lock", "Escape artist", "Clues cracked"], ["steal", "Light fingers", "Trinkets taken"], ["war", "Conqueror", "Squares won in battle"], ["pass", "Chief chicken", "Passes used"], ["emoji", "Emoji expert", "Emoji puzzles solved"], ["traitor", "The Count's traitor", ""]].map(([k, t, l]) => { const p = by(o => o.st[k] || 0); return p.st[k] ? [t, p.name, l ? `${l}: ${p.st[k]}` : "Working for him since half-time"] : null; }).filter(Boolean);
   const title = tied.length > 1 ? `${tied.map(p => p.name).join(" and ")} share it!` : `${w.name} wins the night!`;
   const rec = { at: Date.now(), title, won, scores: rank.map(p => [p.name, p.sparks, p.tok]), awards: aw, capsule: S.capsule }; store.del("photos"); saveKeep(rec);
   F.innerHTML = `<div class="end"><h1>${esc(title)}</h1><p style="text-align:center">${won ? "The fireworks are lit and midnight is saved." : "That shout did it. The Count dropped midnight and ran."}</p><div class="podium">${rank.map((p, i) => `<div class="pl ${i ? "" : "on"}">${token(p.tok)}<span><strong>${esc(p.name)}</strong></span><b>${p.sparks}</b></div>`).join("")}</div>
@@ -953,13 +1009,13 @@ async function practice() {
   const nm = [0, 1, 2, 3].map(i => $("#name" + i).value.trim()), rl = [0, 1, 2, 3].map(i => $("#role" + i).value), players = seats(nm, rl);
   if (players.length < 2) { $("#serr").textContent = "You need at least two players."; return; }
   Snd.on(); unlockVoice(); if (nm.some(Boolean)) { store.set("names", nm); store.set("roles", rl); } store.sand = new Map();
-  S = upgrade({ players, turn: 0, turns: 0, el: 0, len: 10, endAt: 0, next: 1e9, queue: [], rule: "", half: true, late: false, seen: [], capsule: [], practice: true, bribed: true, tantrum: true });
+  S = upgrade({ players, turn: 0, turns: 0, el: 0, len: 10, endAt: 0, next: 1e9, queue: [], rule: "", half: true, late: false, seen: [], capsule: [], own: true, practice: true, bribed: true, tantrum: true });
   const g = ++gen; Live.clear(); S.pause = false; S.over = false; kept = null; shots = []; table(); keepAwake(); let n = 0; const parts = 8;
   const part = async (t, html) => { n++; const v = await ask({ type: "all", title: `${n} of ${parts}: ${t}`, html, btns: [{ t: "Show me", v: 1, c: "gold" }, { t: "Skip this", v: 0, c: "plain" }] }); return v && alive(g); };
   const go = async (i, pos, dice) => { S.turn = i % players.length; P().pos = pos; S.dice = [dice]; render(); await turn(g); S.turns++; };
   await entrance(); await ask({ type: "count", title: "A quick practice", say: "Practising? How sweet. It won't help you. I have been wicked for three hundred years.", html: big("This shows you the main parts of the game in about ten minutes.") + "<p>The cards are made up, so your real ones stay a surprise. Nothing here is saved. If you can hear the Count, the sound is working.</p>", btns: [{ t: "Let's go", c: "gold" }] }); if (!alive(g)) return;
-  if (await part("A turn", big("Roll the dice, then choose which way round to go. This time you'll pick up a trinket and land on a question."))) { S.loot = { 1: 3, 5: 1 }; await go(0, 3, 2); } if (!alive(g)) return;
-  if (await part("Dares", big("Roll again. Everyone else decides how well you did."))) await go(1, 10, 3); if (!alive(g)) return;
+  if (await part("A turn", big("Roll the dice, then choose which way round to go. This time you'll pick up a trinket and land on a question. If you like the square, you can buy it."))) { S.loot = { 1: 3, 5: 1 }; await go(0, 3, 2); } if (!alive(g)) return;
+  if (await part("Dares", big("You'll land on someone else's square first, so pay the rent or fight for it. Then do the dare, and everyone else decides how it went."))) { S.land[7] = { o: 0, n: 1 }; S.land[13] = { o: 0, n: 1 }; await go(1, 10, 3); } if (!alive(g)) return;
   if (await part("Lucky stars", big("These are quick, and mostly kind. You'll land on someone too, so you can try to steal a trinket."))) { const o = S.players.filter((_, i) => i !== 2 % S.players.length); [3, 23].forEach((at, i) => { const v = o[i]; if (v) { v.pos = at; if (!v.loot.length) v.loot.push(i); } }); await go(2, 1, 2); } if (!alive(g)) return;
   if (await part("Everyone plays", big("One player lands on it, and all of you join in."))) await go(3, 8, 4); if (!alive(g)) return;
   if (await part("The Count barges in", big("He turns up every six to eight minutes. First he'll make a law. Then he'll test your fingers, start a snowball fight and set some emoji puzzles."))) { for (const id of ["rule1", "draw", "snow", "emoji1"]) { await pop(POPS.find(q => q.id === id)); if (!alive(g)) return; } S.rule = ""; render(); } if (!alive(g)) return;
@@ -993,7 +1049,7 @@ function realMidnight() { const d = new Date(); if (S && !mnOn && !mnDone && d.g
 /* ---- menu ---- */
 async function menu() {
   if (!idle || !$("#sheet").hidden) return; const g = gen, was = S.pause; S.pause = true; clock();
-  const v = await ask({ type: "mid", title: "Clock paused", to: [], html: `<p>Something not fair? Fix the scores here.</p><div class="adj">${S.players.map((p, i) => `<div><span>${esc(p.name)}</span><button class="btn plain" data-a="${i},-1" aria-label="Take a spark from ${esc(p.name)}">−</button><span id="ad${i}">${p.sparks}</span><button class="btn plain" data-a="${i},1" aria-label="Give a spark to ${esc(p.name)}">+</button></div>`).join("")}</div><details><summary>How to play</summary><ol><li>Roll, then choose which way round the clock to go.</li><li>Do what the square says and win sparks. Swap any dare or forfeit once, or use a pass.</li><li>Land on a trinket to pick it up. Each is worth 2 sparks at the end, and all six different ones are worth 10 more. Land on a player to try to steal one, or win a duel to take one.</li><li>When the Count barges in, do what he says.</li><li>On your turn, type in any code you've cracked on your own screen, or tap <b>My secrets</b> if you're sharing the iPad. Phones that joined at the start send their codes in by themselves. Five clues open your lock.</li><li>When the clock runs out, reveal your missions, open the vault, then bet on a final question.</li></ol></details>`,
+  const v = await ask({ type: "mid", title: "Clock paused", to: [], html: `<p>Something not fair? Fix the scores here.</p><div class="adj">${S.players.map((p, i) => `<div><span>${esc(p.name)}</span><button class="btn plain" data-a="${i},-1" aria-label="Take a spark from ${esc(p.name)}">−</button><span id="ad${i}">${p.sparks}</span><button class="btn plain" data-a="${i},1" aria-label="Give a spark to ${esc(p.name)}">+</button></div>`).join("")}</div><details><summary>How to play</summary><ol><li>Roll, then choose which way round the clock to go.</li><li>Do what the square says and win sparks. Swap any dare or forfeit once, or use a pass.</li><li>Land on a trinket to pick it up. Each is worth 2 sparks at the end, and all six different ones are worth 10 more. Land on a player to try to steal one, or win a duel to take one.</li>${S.own ? "<li>Buy a free square for 2 sparks. Anyone landing there pays rent or fights: 2 dice against one for each of your guards, and ties go to you. Land on your own square to add a guard, up to 3. Own three squares in a quarter of the clock, and more than anyone else, and rent there goes up by 2. Squares are worth 2 sparks at the end, and a quarter 5.</li><li>Go forward past midnight to collect 2 sparks.</li>" : ""}<li>When the Count barges in, do what he says.</li><li>On your turn, type in any code you've cracked on your own screen, or tap <b>My secrets</b> if you're sharing the iPad. Phones that joined at the start send their codes in by themselves. Five clues open your lock.</li><li>When the clock runs out, reveal your missions, open the vault, then bet on a final question.</li></ol></details>`,
     btns: [{ t: "Carry on", v: "", c: "gold" }, { t: "Add 10 minutes", v: "more", c: "plain" }, { t: "The Count's voice", v: "voice", c: "plain" }, { t: store.get("bed", true) ? "Turn the music off" : "Turn the music on", v: "bed", c: "plain" }, { t: onTV() ? "Stop AirPlay reminders" : "Turn on AirPlay reminders", v: "tv", c: "plain" }, { t: "Skip to the finale", v: "fin", c: "plain" }, { t: S.practice ? "Stop practising" : "Quit to start", v: "quit", c: "plain" }].filter(b => !S.practice || !/^(more|fin|tv)$/.test(b.v)),
     mount(sh) { sh.querySelectorAll("[data-a]").forEach(b => b.onclick = () => { const [i, d] = b.dataset.a.split(",").map(Number), p = S.players[i]; p.sparks = Math.max(0, p.sparks + d); $("#ad" + i).textContent = p.sparks; render(); }); } });
   if (!alive(g)) return; if (v === "voice") await voicePicker(); if (v === "bed") store.set("bed", !store.get("bed", true)); S.pause = was;
