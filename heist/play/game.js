@@ -138,7 +138,7 @@ function treasureBox() {
 /* fill in anything a game saved by an older version doesn't have */
 function upgrade(g) {
   if (g.endAt && g.endAt < Date.now()) g.endAt = 0;
-  g.own ??= false; g.land ??= {}; g.goal ??= Math.round(g.len * .5 * g.players.length + 28); g.famSeen ??= []; g.gosSeen ??= []; g.missions ??= 0;
+  g.own ??= false; g.land ??= {}; g.goal ??= Math.ceil((g.len * .5 * g.players.length + 28) / 10) * 10; g.famSeen ??= []; g.gosSeen ??= []; g.missions ??= 0;
   g.players.forEach(p => { p.loot ??= []; p.grudges ??= []; p.q ??= null; p.m ??= ""; p.isNew ??= false; p.st.mission ??= 0; p.st.lock ??= 0; }); if (!g.loot) { g.loot = {}; g.pool = shuffle([...TRINKETS.keys(), ...TRINKETS.keys()]); scatter(g); } return g;
 }
 /* ---- trinkets: the Count's belongings, dropped round the board. Two of each, so later on the only way to get more is to steal ---- */
