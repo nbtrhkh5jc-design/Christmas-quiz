@@ -49,3 +49,7 @@ Players can also tap emoji reactions on their phones to make them float up the b
 ## How it works
 
 Plain HTML, CSS and JavaScript, hosted on GitHub Pages. The host's browser runs the game, and phones connect to it directly using [PeerJS](https://peerjs.com/) (MIT licence), which uses the free PeerJS server to find each other. If a phone can't open a direct link (some mobile and public Wi-Fi networks block them), it automatically switches to a backup route through a free public MQTT relay (HiveMQ, with EMQX and Mosquitto as fallbacks) using [MQTT.js](https://github.com/mqttjs/MQTT.js) (MIT licence). Messages on that relay are not private, so the game only sends player names, answers and scores. QR codes are made with [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT licence). Questions are in `questions.js`.
+
+## The Ghost of Gloam Hall
+
+A separate murder mystery for two to six people, at [`gloam/`](https://nbtrhkh5jc-design.github.io/Christmas-quiz/gloam/). The iPad shows the house and runs the game, and everyone plays on their own phone. The solution changes every game. `words.js` has all the words, `engine.js` the rules, `games.js` the side games, `art.js` the pictures and sounds, `host.js` the iPad and `phone.js` the phones.
