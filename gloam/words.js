@@ -109,6 +109,35 @@ const WORDS = {
   finds: {
     candle: "You find a candle down the back of a sofa.", candles: "A whole box of candles! Take two.", puzzle: "There's a riddle scratched into the wall. Solve it to win two candles.", door: "A bookcase swings open. You can come out in any room you like.",
     peek: "There's a hole in the wall. You can peek at one card in someone's hand.", web: "You walk face first into a cobweb. Your next roll is cut in half.", draught: "A cold draught blows out one of your candles.", letter: "You find a torn letter. It proves that one of the cards is innocent."
+  },
+  /* real-life clues. things: an object for each letter, with an easy riddle and a harder one. words are spelled by first letters, one letter for each player (or two each for two players) */
+  hunt: {
+    words: { 3: ["WEB", "FOG", "BUG", "MUG"], 4: ["TOMB", "CROW", "LOCK", "FROG", "MOTH", "HOWL", "CLUE"], 5: ["GHOST", "TORCH", "MOUTH"], 6: ["BUTLER", "GROUCH"] },
+    safe: "Walk, don't run. Stay inside, and leave anything hot, sharp or breakable where it is.", hint: "Oh, this is painful to watch. Fine. The word starts with {l}.", right: "Yes, yes, very clever. But I'll believe it when I see it. Fetch me one!",
+    win: ["How did you find that? I hid it extremely well!", "That's evidence, that is. Put it back. No? Bother.", "You got off the sofa for that? I've badly underestimated you."], lose: ["Time's up! I've eaten the evidence. It was chewy.", "Too slow. The evidence has gone for a walk, and so should you."],
+    why: { s: ["There are fingerprints all over it, and they aren't {n}'s. {n} is innocent.", "It gives {n} a perfect alibi. {n} is innocent."], w: ["It proves that nobody has touched {the} for years. That isn't the weapon."], r: ["It proves that {the} was locked all night. It didn't happen there."] },
+    things: { t: "The evidence bag", d: "Everyone has a riddle on their phone. Find the thing it describes, somewhere in your home, and bring it here. The first letters of all your things spell a password.", s: "I've hidden the evidence in YOUR house. You'll never find it. You can't even find the remote." ,
+      B: [["BOOK", "I'm full of pages, and I love being read.", "I have a spine but no bones."], ["BELT", "I go round your middle and stop your trousers falling down.", "I spend all day going around with a waist."]],
+      C: [["COMB", "I have lots of teeth, but I only use them on your hair.", "I have teeth but never bite, and I'm best at partings."], ["CUSHION", "I'm soft and square, and I live on the sofa.", "People sit on me, hug me and throw me, and I never leave the sofa."]],
+      E: [["ENVELOPE", "A letter goes inside me before it goes in the post.", "I start with an E, end with an E, and usually contain one letter."]],
+      F: [["FLANNEL", "I'm a little square towel for washing your face.", "I get in hot water every day, and all I ever do is face things."]],
+      G: [["GLOVE", "I have four fingers and a thumb, but I'm not a hand.", "I have a palm but no tree, and I'm lost without my twin."]],
+      H: [["HAIRBRUSH", "I get the tangles out of your hair.", "I'm covered in bristles, and I'm often used as a microphone."], ["HAT", "I sit on top of your head.", "I go on ahead while you follow on foot."]],
+      K: [["KEY", "You need me to open the front door.", "I'm small, I'm jagged, and without me you're sleeping outside."]],
+      L: [["LEFT SHOE", "You wear me on one foot. Not the right foot, the other one!", "I have a tongue and a sole, and I'm never right."]],
+      M: [["MAGNET", "I stick to the fridge all by myself.", "I'm very attractive, but only to some metals."], ["MITTEN", "I'm like a glove, but all your fingers share one room.", "Four share a room, and the thumb gets its own."]],
+      O: [["ODD SOCK", "I had a twin, but the washing machine ate it.", "I went into the wash as half of a couple."], ["OVEN GLOVE", "Put your hand in me to take a hot tray out.", "I'm thick, I'm padded, and I hold things that are too hot to handle."]],
+      R: [["REMOTE CONTROL", "I change the channel, and I hide down the sofa.", "I have lots of buttons but no shirt, and everyone fights over me."], ["RULER", "I'm long and straight, and I measure things.", "I have no crown and no country, but I do have twelve inches."]],
+      S: [["SPOON", "You eat your cereal with me.", "Look into one side of me and you'll be upside down."], ["SCARF", "I'm long and warm, and I wrap around your neck.", "I hang around necks, but only when it's cold."], ["SLIPPER", "I keep your foot cosy indoors.", "I sound as if I'd make you fall over, but I'm very comfortable."]],
+      T: [["TOWEL", "I dry you after your bath.", "The more I dry, the wetter I get."], ["TOOTHBRUSH", "You use me twice a day, with minty paste.", "I'm the only brush that goes where the words come out."]],
+      U: [["UMBRELLA", "I keep you dry when it rains.", "I go up when the rain comes down."], ["UNDERPANTS", "I'm the first thing you put on, and nobody should see me. Clean ones, please!", "I'm always beneath you, and I'm usually kept in a drawer. Clean ones, please!"]],
+      W: [["WOOLLY HAT", "I keep your head warm in the snow, and I might have a bobble.", "I was once on a sheep, and now I'm on your head."], ["WOODEN SPOON", "I stir the cake mix.", "I cause a stir, and I'm given to whoever comes last."]] },
+    torn: { l: ["PILLOW", "SLIPPER", "UMBRELLA", "BLANKET", "SAUCEPAN", "TOOTHBRUSH"], t: "The torn note", d: "He's ripped up a note, and you've each got a piece. Lay your phones side by side, and swap them round until you can read it.", s: "Somebody left a note about the murder. So I tore it up. Good luck, I'm terribly thorough." },
+    mirror: { l: [
+      { q: "The more I dry the wetter I get so find me after your bath", a: ["TOWEL", "ATOWEL", "TOWELS"] }, { q: "I have a tongue but cannot talk and I go wherever you walk", a: ["SHOE", "ASHOE", "SHOES", "TRAINER", "TRAINERS", "BOOT", "BOOTS"] },
+      { q: "I have teeth but never bite and I tidy up your hair at night", a: ["COMB", "ACOMB", "HAIRCOMB"] }, { q: "I am full of holes from top to toe but I still hold water you know", a: ["SPONGE", "ASPONGE"] },
+      { q: "I have a neck and two long arms but I have no head at all", a: ["JUMPER", "AJUMPER", "SHIRT", "ASHIRT", "TSHIRT", "TOP", "COAT", "HOODIE", "CARDIGAN", "SWEATER"] }, { q: "I have a spine but have no bones and I sit on shelves in people's homes", a: ["BOOK", "ABOOK", "BOOKS"] }
+    ], t: "The mirror message", d: "A ghost has been writing on the mirrors, backwards. Take your phones to a real mirror and read out your pieces. Together they make a riddle.", s: "I wrote this one myself. Backwards. It's how I write everything, I'm standing on the other side." }
   }
 };
 if (typeof module !== "undefined") module.exports = WORDS;
