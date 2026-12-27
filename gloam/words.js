@@ -1,29 +1,6 @@
 /* All the words in The Ghost of Gloam Hall. Change them here. In speeches, {n} is a player's name, {r} a room and {c} a card. */
 "use strict";
 const WORDS = {
-  suspects: [
-    { n: "Madame Zelda Fitzwarble", s: "Madame Zelda", j: "Opera singer", why: ["He asked for his money back after her last concert. In front of everyone.", "He wore earplugs to her birthday recital, and they were the big orange kind."] },
-    { n: "Captain Barnacle Briggs", s: "Captain Briggs", j: "Retired sea captain", why: ["Lord Gloam told everyone the Captain gets seasick in the bath.", "He bet his ship on a game of snap, and Lord Gloam shouted \"snap\" first."] },
-    { n: "Dr Ignatius Fizz", s: "Dr Fizz", j: "Inventor of things that explode", why: ["Lord Gloam called the self-buttering toaster \"a bit silly\".", "Lord Gloam sold his best invention, the hover-slipper, and kept the money."] },
-    { n: "Dotty Crumpet", s: "Dotty Crumpet", j: "The cook", why: ["He put ketchup on her seven-course dinner. All seven courses.", "He'd been feeding her famous stew to the plants, and the plants had died."] },
-    { n: "Viscount Percival Swish", s: "Viscount Swish", j: "Nephew and snail racer", why: ["He owed Lord Gloam ten thousand pounds from the snail racing.", "Lord Gloam trod on Lightning, his fastest snail."] },
-    { n: "Ivy Nettleship", s: "Ivy Nettleship", j: "Gardener of dangerous plants", why: ["He mowed her prize-winning thistles. On purpose. Whistling.", "He was going to turn her poison garden into a crazy golf course."] },
-    { n: "The Great Fandango", s: "The Great Fandango", j: "Magician", why: ["Lord Gloam shouted \"it's up your sleeve!\" at every single show.", "Lord Gloam wouldn't give the rabbit back."] },
-    { n: "Beatrix Quill", s: "Beatrix Quill", j: "Crime writer with no ideas left", why: ["She'd run out of ideas for her next murder mystery, and then she had one.", "He told everybody the ending of her new book."] }
-  ],
-  weapons: [
-    { n: "Frozen trout", e: "🐟", how: "one tremendous whack with a frozen trout" },
-    { n: "Exploding teapot", e: "🫖", how: "an exploding teapot, with two sugars" },
-    { n: "Poisoned trifle", e: "🍮", how: "a large helping of poisoned trifle" },
-    { n: "Cursed trombone", e: "🎺", how: "one deadly note on a cursed trombone" },
-    { n: "Stuffed badger", e: "🦡", how: "a stuffed badger, dropped from a height" },
-    { n: "Croquet mallet", e: "🔨", how: "a croquet mallet, and no, it wasn't an accident" },
-    { n: "Rusty harpoon", e: "🔱", how: "a rusty harpoon that was meant to be on the wall" },
-    { n: "Bowling ball", e: "🎳", how: "a bowling ball at the top of a flight of stairs" }
-  ],
-  rooms: ["Observatory", "Attic", "Music Room", "Trophy Room", "Grand Staircase", "Greenhouse", "Pantry", "Crypt", "Boathouse"],
-
-  open: "Good evening, detectives. I am Lord Mortimer Gloam. This is my house, and that was my murder. I know exactly who did it, and I'm not telling. If you solve it, I have to leave, and I've only just got comfortable.",
   idle: [
     "{n}, I've been dead for a week and I'm still quicker than you.", "Is {n} thinking, or did the batteries run out?", "I once waited forty years for a bus. It was quicker than this.",
     "Take your time, {n}. I've got eternity. You've got until six o'clock.", "Someone poke {n}. I would, but my hand goes straight through."
@@ -40,12 +17,16 @@ const WORDS = {
   become: "Wrong again, {n}! That's twice. You're one of us now. Welcome to the ghosts. We have biscuits, but we can't eat them.",
   hush: "Oh. Oh dear. {n} may have actually done it. Quick, everybody else, lock in your final answers before I faint.",
   dawn: "Six o'clock! The sun's coming up. Pens down, detectives. Everyone make your final accusation.",
-  winEnd: "Fine! You got me. {n} has solved my murder, so off I go into the light. It's very bright. Has anyone seen my sunglasses?",
-  loseEnd: "Nobody got it! I'm staying forever! I'll be in the walls. I'll be in the fridge. Goodnight, detectives!",
+
+  /* grudges. {why} is what he's cross about */
+  grudge: { again: "{n}. You solved it last time. I've been thinking about that every single night.", heard: "{v} told me all about {n}. Solved it last time, did we? We'll see about that.", smug: "Not one of you solved it last time. I slept beautifully.", why: "This is for {why}, {n}. ", start: ["I'm keeping a list, {n}. You're on it.", "I'm not one to hold a grudge, {n}. That was a lie. I'm holding one now."] },
+  joke: ["\"{x}\" Which one of you always says that? I've been listening through the wall.", "I tried saying \"{x}\" to the other ghosts. Nobody laughed.", "\"{x}\", you say. That's all very well, but who did the murder?"],
+  someone: ["I bet {x} would've solved this by now.", "I went to haunt {x} last night. Lovely company. Terrible snoring."],
+  mole: { found: "Three in the morning, so I'll tell you a secret. One of you has been helping me all night. No, I shan't say who.", won: "Bravo, {n}! My faithful accomplice, and nobody caught you!", caught: "You caught my accomplice! Oh, {n}. You had one job." },
 
   /* what he says as each haunting starts */
   haunt: {
-    lock: { t: "Locked!", s: ["I've locked the {r}. I've swallowed the key, and it fell straight out, so now I've lost it as well."], d: "Nobody can go into the {r} for a round." },
+    lock: { t: "Locked!", s: ["I've locked {r}. I've swallowed the key, and it fell straight out, so now I've lost it as well."], d: "Nobody can go into {r} for a round." },
     dark: { t: "Lights out", s: ["Who needs notebooks? Not you! Let's see what you can remember."], d: "Everyone's notebook is dark until the round is over. You'll have to remember." },
     swap: { t: "All change", s: ["{n}, {m}, you were both standing in the wrong place. I've fixed it."], d: "{n} and {m} have swapped places." },
     scatter: { t: "A sudden wind", s: ["Hold on to your hats! I do love a good draught."], d: "Everyone has been blown into a different room. You can ask a question there on your next turn without rolling." },
@@ -55,13 +36,14 @@ const WORDS = {
     smudge: { t: "Inky fingers", s: ["Oops. I've sneezed on {n}'s notebook. Ghost sneezes are mostly ink."], d: "Two of the crosses in {n}'s notebook have disappeared. A candle will bring them back." },
     pocket: { t: "Pickpocket", s: ["What's this in {n}'s hand? Mine now. Finders keepers."], d: "Lord Gloam has taken one of {n}'s cards and put it in his own pocket." },
     possess: { t: "Possessed", s: ["One of you isn't yourself. I've borrowed them. I won't say who."], d: "For one round, one of you is possessed. When it's their turn to show a card, they're allowed to lie and say they haven't got one." },
+    revenge: { t: "Revenge", s: ["I never forget, {n}. Off you go, and mind the cobwebs."], d: "{n} has been thrown into {r}, and their next roll is cut in half." },
     puff: { t: "Puff!", s: ["Many happy returns, {n}! I've blown out your candles."], d: "{n} loses two candles." },
     time: { t: "Time flies", s: ["I've been fiddling with the clocks. You weren't using that half an hour, were you?"], d: "The night has jumped forward by 30 minutes." },
     reverse: { t: "Back to front", s: ["Let's go the other way round. I like watching you all get confused."], d: "Turns now go the other way round the table." },
     law: { t: "House rules", s: ["My house, my rules. And I've just made up a new one."], d: "{law} If you catch someone breaking it, tap the button on your phone. You win one of their candles." }
   },
   /* the same haunting, before the player has decided whether to use a candle */
-  threat: { slow: "He wants to cut {n}'s next roll in half.", smudge: "He wants to rub two crosses out of {n}'s notebook.", pocket: "He wants to steal one of {n}'s cards for his own pocket.", puff: "He wants to blow out two of {n}'s candles." },
+  threat: { revenge: "He wants to throw {n} into {r} and cut their next roll in half.", slow: "He wants to cut {n}'s next roll in half.", smudge: "He wants to rub two crosses out of {n}'s notebook.", pocket: "He wants to steal one of {n}'s cards for his own pocket.", puff: "He wants to blow out two of {n}'s candles." },
   laws: ["Nobody may say the word \"card\".", "Nobody may say the name of a room. Point, or describe it.", "Everyone must whisper.", "Nobody may say anybody's name.", "Nobody may say \"yes\" or \"no\".", "Nobody may cross their arms or their legs.", "Everyone must call the others \"Detective\".", "Nobody may laugh. At all.", "Everyone must finish every sentence with \"your lordship\".", "Nobody may touch their own face."],
 
   /* side games */

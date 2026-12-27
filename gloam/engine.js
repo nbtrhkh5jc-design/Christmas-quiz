@@ -3,7 +3,17 @@
 "use strict";
 const Engine = (() => {
   const W = typeof WORDS !== "undefined" ? WORDS : require("./words.js");
-  const CARDS = {}; W.suspects.forEach((x, i) => CARDS["s" + i] = { k: "s", n: x.s, i }); W.weapons.forEach((x, i) => CARDS["w" + i] = { k: "w", n: x.n, e: x.e, i }); W.rooms.forEach((n, i) => CARDS["r" + i] = { k: "r", n, i });
+  const CS = typeof CASES !== "undefined" ? CASES : require("./cases.js");
+  /* the cards for one case. "the" is how a card reads in a sentence. names are the family's own rooms and weapons */
+  const CARDS = {}, article = n => /^(the|my|our|your)\b|['’]s\b/i.test(n) || n === "Reception" ? n : "the " + n; let loaded = "";
+  const EMOJI = [[/kitchen/i, "🍳"], [/bath|shower/i, "🛁"], [/loo|toilet/i, "🚽"], [/garage|car\b/i, "🚗"], [/shed/i, "🧰"], [/garden|patio/i, "🌻"], [/living|lounge|sofa/i, "🛋️"], [/bed/i, "🛏️"], [/attic|loft/i, "📦"], [/stair|landing/i, "🪜"], [/office|study|desk/i, "💻"], [/utility|laundry|wash|sock/i, "🧦"], [/dining/i, "🍽️"], [/hall|porch/i, "🚪"], [/play|toy|game/i, "🎮"], [/cupboard|cellar/i, "🕸️"], [/slipper|shoe|boot|trainer/i, "👟"], [/pan\b/i, "🍳"], [/mug|tea|coffee/i, "☕"], [/remote|tv|telly/i, "📺"], [/guitar/i, "🎸"], [/ball/i, "⚽"], [/cake|pudding/i, "🍰"], [/cheese/i, "🧀"], [/spoon|ladle/i, "🥄"], [/phone|ipad/i, "📱"], [/hoover|vacuum|broom|mop/i, "🧹"], [/book/i, "📕"], [/umbrella/i, "☂️"], [/plant/i, "🪴"]];
+  function load(id = "hall", names = {}) {
+    const key = id + JSON.stringify(names || {}); if (key === loaded) return; loaded = key; const c = CS[id] || CS.hall, own = names || {}, em = (n, d) => (EMOJI.find(([r]) => r.test(n)) || [0, d])[1];
+    c.suspects.forEach((x, i) => CARDS["s" + i] = { k: "s", n: x.s, the: x.s, full: x.n, job: x.j, i, case: CS[id] ? id : "hall" });
+    c.weapons.forEach(([n, e, how], i) => { const o = own["w" + i]; CARDS["w" + i] = o ? { k: "w", n: o, the: article(o), e: em(o, "🎁"), how: article(o) + ", of all things", i } : { k: "w", n, the: "the " + n.toLowerCase(), e, how, i }; });
+    c.rooms.forEach(([n, col, a, b, d], i) => { const o = own["r" + i]; CARDS["r" + i] = o ? { k: "r", n: o, the: article(o), art: [col, em(o, "🏠"), "🖼️", "🕯️"], i } : { k: "r", n, the: article(n), art: [col, a, b, d], i }; });
+  }
+  load();
 
   /* the house: nine rooms in three floors, a landing between each pair that touch, and two secret passages */
   const LINKS = {}, LAND = {}; const join = (a, b) => { (LINKS[a] ||= []).push(b); (LINKS[b] ||= []).push(a); };
@@ -14,11 +24,12 @@ const Engine = (() => {
   const LEN = { practice: { min: 10, s: 4, w: 4, clear: 5, gap: 2 }, short: { min: 30, s: 4, w: 4, clear: 4, gap: 3 }, normal: { min: 60, s: 6, w: 6, clear: 4, gap: 2.8 }, long: { min: 90, s: 7, w: 7, clear: 2, gap: 2.8 } };
   const HOURS = 600, MAXC = 6; // the night is 600 minutes long, from 8 pm to 6 am
   const COLORS = ["#ff7a59", "#4fc3f7", "#ffd54a", "#b388ff", "#7bd88f", "#ff8fc0"];
-  const TIERS = [["lock", "dark", "swap", "scatter", "slow", "whisper", "law", "reverse"], ["pass", "smudge", "pocket", "possess", "puff"], ["time"]];
+  const TIERS = [["lock", "dark", "swap", "scatter", "slow", "whisper", "law", "reverse"], ["pass", "smudge", "pocket", "possess", "puff", "revenge"], ["time"]];
   const GAMES = ["swat", "missing", "candle", "bells", "cipher", "riddle", "stare", "safe", "act", "vote", "draw"];
-  const WARD = ["slow", "smudge", "pocket", "puff"];
+  const WARD = ["slow", "smudge", "pocket", "puff", "revenge"];
 
   function make(S, emit = () => {}, rnd = Math.random) {
+    load(S.caseId, S.names); const K = () => CS[S.caseId] || CS.hall;
     const int = n => Math.floor(rnd() * n), pick = a => a[int(a.length)], mix = a => { a = [...a]; for (let i = a.length; i > 1;) { const j = int(i--);[a[i], a[j]] = [a[j], a[i]]; } return a; };
     const P = id => S.players.find(p => p.pid === id), cur = () => P(S.order[S.at]), name = id => P(id)?.name || "Somebody";
     const fill = (t, o = {}) => t.replace(/\{(\w+)\}/g, (_, k) => o[k] ?? "");
@@ -39,17 +50,35 @@ const Engine = (() => {
 
     /* ---- setting up ---- */
     function begin(o) {
-      const L = LEN[o.len] || LEN.normal, ids = S.players.map(p => p.pid);
+      const L = LEN[o.len] || LEN.normal, ids = S.players.map(p => p.pid), fam = o.family || {}, mem = o.mem || {};
+      S.caseId = CS[o.case] ? o.case : "hall"; S.names = {}; (fam.rooms || []).slice(0, 9).forEach((n, i) => S.names["r" + [0, 2, 6, 8, 1, 3, 5, 7, 4][i]] = n); (fam.things || []).slice(0, Math.ceil(L.w / 2)).forEach((n, i) => S.names["w" + i] = n); load(S.caseId, S.names);
+      S.jokes = mix([...(fam.sayings || []).map(x => ["joke", x]), ...(fam.people || []).map(x => ["someone", x])]);
       Object.assign(S, { on: true, len: L.min * 6e4, lenId: o.len, ms: 0, help: o.help !== false, order: mix(ids), at: 0, dir: 1, turn: 0, round: 0, log: [], qs: [], fx: {}, moods: {}, law: null, claim: null, final: null, over: null, dropN: 0, bagH: [], bagG: [], bagK: null, gameLast: false });
-      const use = k => mix(Object.keys(CARDS).filter(c => c[0] === k)).slice(0, k === "r" ? 9 : L[k]).sort();
-      const deck = { s: use("s"), w: use("w"), r: use("r") }; S.deck = deck; S.sol = { s: pick(deck.s), w: pick(deck.w), r: pick(deck.r) }; S.why = int(2); S.where = {};
+      const use = k => mix(Object.keys(CARDS).filter(c => c[0] === k)).sort((a, b) => (b in S.names) - (a in S.names)).slice(0, k === "r" ? 9 : L[k]).sort();
+      const deck = { s: use("s"), w: use("w"), r: use("r") }; S.deck = deck; S.sol = { s: pick(deck.s), w: pick(deck.w), r: pick(deck.r) }; S.where = {}; tell(fam);
       let rest = mix([...deck.s, ...deck.w, ...deck.r].filter(c => c !== S.sol[c[0]])); Object.values(S.sol).forEach(c => S.where[c] = "");
       rest.splice(0, L.clear).forEach(c => S.where[c] = "clear");
       const each = Math.floor((rest.length - 2) / ids.length); // he always keeps at least two
       ids.forEach(id => rest.splice(0, each).forEach(c => S.where[c] = id)); rest.forEach((c, i) => S.where[c] = i < 3 ? "ghost" : "clear"); // and never more than three
-      S.players.forEach((p, i) => { Object.assign(p, { color: COLORS[i], node: "r4", seen: {}, marks: {}, smudged: [], candles: 2, wrong: 0, ghost: false, skip: 0, slow: 0, free: false, last: "", st: {}, ready: false, dog: !S.help ? 0 : p.band === "kid" ? 2 : p.band === "teen" ? 1 : 0 }); handOf(p.pid).forEach(c => see(p, c, "mine")); handOf("clear").forEach(c => see(p, c, "clear")); errand(p); });
-      S.next = Math.round(L.gap) + 1; step("intro"); say(W.open); log("Lord Gloam has been murdered. The night begins.", "big");
+      S.players.forEach((p, i) => { Object.assign(p, { color: COLORS[i], node: "r4", seen: {}, marks: {}, smudged: [], candles: 2, wrong: 0, ghost: false, gr: 0, grWhy: "", skip: 0, slow: 0, free: false, last: "", st: {}, ready: false, dog: !S.help ? 0 : p.band === "kid" ? 2 : p.band === "teen" ? 1 : 0 }); handOf(p.pid).forEach(c => see(p, c, "mine")); handOf("clear").forEach(c => see(p, c, "clear")); errand(p); });
+      S.next = Math.round(L.gap) + 1; S.said = null; S.cross = ""; S.tellMole = false; S.lastHit = ""; S.lastTaunt = 0;
+      /* he remembers the last game, whichever villain it was */
+      const last = mem.last, lp = last && S.players.find(p => p.name.toLowerCase() === last.name); let extra = "";
+      for (const p of S.players) { const m = mem.p?.[p.name.toLowerCase()]; if (m) p.gr = Math.min(2, (m.wins || 0) + (m.beats > 2 ? 1 : 0)); if (p.gr) p.grWhy = "last time"; }
+      if (lp && last.solved) { lp.gr = Math.max(2, lp.gr); lp.grWhy = "last time"; extra = fill(last.case === S.caseId ? W.grudge.again : W.grudge.heard, { n: lp.name, v: last.case === "hall" ? "Old Mortimer Gloam" : CS[last.case]?.v || "A friend" }); } else if (last && !last.solved) extra = W.grudge.smug;
+      /* in about half of games one of the adults is secretly on his side */
+      const grown = S.players.filter(p => p.band === "adult"); S.mole = o.len !== "practice" && S.players.length > 2 && grown.length > 1 && rnd() < .5 ? { p: pick(grown).pid, uses: 3, lies: 2, last: -9, known: false, g: {}, done: false } : null;
+      step("intro"); say(K().open + (extra ? " " + extra : "")); log(`${K().victim} has been murdered. The night begins.`, "big");
     }
+
+    /* what the suspects say. The murderer lies about the night and everyone else tells the truth, so the statements can be worked out like a puzzle */
+    function tell(fam) {
+      const all = mix(S.deck.s), spots = mix(K().places), people = mix(fam.people || []), says = mix(fam.sayings || []); S.story = {};
+      all.forEach((c, i) => { const x = K().suspects[CARDS[c].i], o = all[(i + 1) % all.length]; S.story[c] = { lvl: 0, place: spots[i], doing: pick(x.doing), why: pick(x.why), secret: pick(x.secret), of: o, there: c !== S.sol.s && o !== S.sol.s }; });
+      mix(all).forEach((c, i) => { if (i < 2 && people[i]) S.story[c].doing = `playing cards with ${people[i]}`; else if (i > 1 && i < 4 && says[i - 2]) S.story[c].secret = `I once said "${says[i - 2]}" to ${K().victim}, and he never spoke to me again.`; });
+    }
+    function statement(c, l) { const x = S.story[c], o = CARDS[x.of].n; return l === 1 ? `At eleven o'clock I was ${x.place}, ${x.doing}.` : l === 2 ? x.there ? `I saw ${o} ${S.story[x.of].place} at eleven.` : `${o} was not ${S.story[x.of].place} at eleven. I looked.` : `All right, here's my secret. ${x.secret}`; }
+    const grudge = (p, n, why) => { if (p.ghost) return; const was = p.gr; p.gr = Math.min(p.band === "kid" ? 2 : 4, p.gr + n); p.grWhy = why; if (was < 2 && p.gr >= 2) S.cross = p.pid; };
 
     /* ---- turns ---- */
     function turn() {
@@ -64,7 +93,7 @@ const Engine = (() => {
       S.turn++; S.at = (S.at + S.dir + S.order.length) % S.order.length;
       for (const [k, f] of Object.entries(S.fx)) if (S.turn >= f.until) { delete S.fx[k]; if (k === "possess") { log(`The spirit has left whoever it was in. They lied ${f.lies ? f.lies === 1 ? "once" : f.lies + " times" : "to nobody"}.`, "ghost"); } if (k === "dark") log("The lights are back on. You can use your notebooks again.", "ghost"); }
       if (S.law && S.turn >= S.law.until) { S.law = null; log("Lord Gloam's rule is over. Behave as you like.", "ghost"); }
-      const m = minute(); for (const [k, at] of [["cross", 240], ["furious", 420], ["late", 540]]) if (m >= at && !S.moods[k]) { S.moods[k] = 1; say(W.mood[k]); log(W.mood[k], "ghost"); }
+      const m = minute(); for (const [k, at] of [["cross", 240], ["furious", 420], ["late", 540]]) if (m >= at && !S.moods[k]) { S.moods[k] = 1; say(W.mood[k]); log(W.mood[k], "ghost"); if (k === "furious" && S.mole && !P(S.mole.p).ghost) { S.mole.known = true; S.tellMole = true; } }
       if (S.turn >= S.next) return haunt();
       turn();
     }
@@ -87,12 +116,13 @@ const Engine = (() => {
       const r = p.node, i = S.order.indexOf(p.pid), others = S.order.map((_, n) => S.order[(i + n) % S.order.length]).slice(1), has = {};
       others.forEach(id => { const l = [s, w, r].filter(c => S.where[c] === id); if (l.length) has[id] = l; });
       const q = { id: ++S.n, p: p.pid, s, w, r, no: others.filter(id => !has[id]), by: [] }; S.qs.push(q); if (S.qs.length > 60) S.qs.shift(); stat(p, "asks");
-      log(`${p.name} asks: was it ${CARDS[s].n}, with the ${CARDS[w].n.toLowerCase()}, in the ${CARDS[r].n}?`, "ask");
+      log(`${p.name} asks: was it ${CARDS[s].n}, with ${CARDS[w].the}, in ${CARDS[r].the}?`, "ask");
+      const y = S.story[s]; if (y.lvl < 3) y.lvl++; S.said = { s, q: q.id, l: y.lvl, t: statement(s, y.lvl), why: y.lvl === 1 ? y.why : "" }; log(`${CARDS[s].n}: "${S.said.t}"`); emit("suspect", S.said.t);
       p.free = false; step("show", { p: p.pid, has, gave: {}, q: q.id }); if (!Object.keys(has).length) answered();
     }
     const Q = id => S.qs.find(q => q.id === id);
     /* everyone who has one of the three shows one of them */
-    function show(by, c) { const st = S.step; st.gave[by.pid] = c; if (c === "lie") { S.fx.possess.lies++; stat(by, "lies"); } if (Object.keys(st.has).every(id => st.gave[id])) answered(); }
+    function show(by, c) { const st = S.step; st.gave[by.pid] = c; if (c === "lie") { if (S.fx.possess?.p === by.pid) S.fx.possess.lies++; else S.mole.lies--; stat(by, "lies"); } if (Object.keys(st.has).every(id => st.gave[id])) answered(); }
     function answered() {
       const st = S.step, q = Q(st.q), asker = P(q.p), cards = [];
       for (const id of Object.keys(st.has)) if (st.gave[id] === "lie") q.no.push(id); else { q.by.push(id); see(asker, st.gave[id], id); cards.push([id, st.gave[id]]); }
@@ -113,9 +143,12 @@ const Engine = (() => {
     function endgame(first, g = {}) { S.final = { first, g }; step("final", { left: 90000 }); if (first) say(W.hush, { n: name(first) }); else say(W.dawn); if (alive().every(p => g[p.pid])) finish(); }
     function dawn() { log("Six o'clock. The sun is coming up.", "big"); endgame(null); }
     function finish() {
-      const F = S.final, score = p => p.ghost ? -1 : right(F.g[p.pid]), rank = [...S.players].sort((a, b) => (b.pid === F.first) - (a.pid === F.first) || score(b) - score(a) || b.candles - a.candles || known(b) - known(a));
-      const solved = score(rank[0]) === 3; const best = (k, t, d) => { const m = Math.max(...S.players.map(p => p.st[k] || 0)); return m > 0 ? { t, d: d(m), n: S.players.filter(p => (p.st[k] || 0) === m).map(p => p.name).join(" and ") } : null; };
-      S.over = { solved, first: F.first, rank: rank.map(p => ({ pid: p.pid, n: Math.max(0, score(p)), ghost: p.ghost, g: F.g[p.pid] || null, candles: p.candles })), awards: [best("haunted", "Lord Gloam's favourite", m => `Personally haunted ${m} time${m > 1 ? "s" : ""}`), best("wins", "Side game champion", m => `Won ${m} side game${m > 1 ? "s" : ""}`), best("errands", "Sneakiest detective", m => `Pulled off ${m} secret errand${m > 1 ? "s" : ""}`), best("asks", "Nosiest detective", m => `Asked ${m} question${m > 1 ? "s" : ""}`), best("lies", "Best liar", m => `Lied ${m} time${m > 1 ? "s" : ""} while possessed`)].filter(Boolean) };
+      const F = S.final, M = S.mole, score = p => p.ghost ? -1 : right(F.g[p.pid]), solved = S.players.some(p => score(p) === 3);
+      if (M && !M.done) { M.known = true; if (S.step.k !== "unmask") return step("unmask", { left: 45000 }); M.done = true; }
+      const others = S.players.filter(p => p.pid !== M?.p), hit = p => M && p.pid !== M.p && M.g[p.pid] === M.p ? 1 : 0, caught = !!M && others.filter(hit).length * 2 >= others.length, sly = p => M && p.pid === M.p && !caught && !solved ? 1 : 0, sorry = p => M && p.pid === M.p && caught && p.pid !== F.first ? 1 : 0;
+      const rank = [...S.players].sort((a, b) => (b.pid === F.first) - (a.pid === F.first) || sly(b) - sly(a) || sorry(a) - sorry(b) || score(b) - score(a) || hit(b) - hit(a) || b.candles - a.candles || known(b) - known(a));
+      const best = (k, t, d) => { const m = Math.max(...S.players.map(p => p.st[k] || 0)); return m > 0 ? { t, d: d(m), n: S.players.filter(p => (p.st[k] || 0) === m).map(p => p.name).join(" and ") } : null; };
+      S.over = { solved, first: F.first, mole: M ? { p: M.p, caught, won: !caught && !solved, hits: others.filter(hit).map(p => p.pid) } : null, rank: rank.map(p => ({ pid: p.pid, n: Math.max(0, score(p)), ghost: p.ghost, g: F.g[p.pid] || null, candles: p.candles, beats: p.st.wins || 0 })), awards: [best("haunted", "Lord Gloam's favourite", m => `Personally haunted ${m} time${m > 1 ? "s" : ""}`), best("wins", "Side game champion", m => `Won ${m} side game${m > 1 ? "s" : ""}`), best("errands", "Sneakiest detective", m => `Pulled off ${m} secret errand${m > 1 ? "s" : ""}`), best("asks", "Nosiest detective", m => `Asked ${m} question${m > 1 ? "s" : ""}`), best("lies", "Best liar", m => `Hid a card ${m} time${m > 1 ? "s" : ""}`)].filter(Boolean) };
       step("over", { n: 0 }); emit("over");
     }
 
@@ -128,12 +161,12 @@ const Engine = (() => {
       }
       if (GAMES.includes(kind)) return startGame(kind);
       const al = alive(), lead = [...al].sort((a, b) => known(b) - known(a)); let who = null;
-      if (["slow", "smudge", "pocket", "puff"].includes(kind)) { let l = lead.filter(p => p.pid !== S.lastHit && (kind !== "smudge" || Object.values(p.seen).some(f => !["mine", "clear"].includes(f))) && (kind !== "puff" || p.candles) && (kind !== "pocket" || handOf(p.pid).length > 1)); if (!l.length) { kind = "scatter"; } else { who = rnd() < .55 ? l[0] : pick(l); S.lastHit = who.pid; } }
+      if (WARD.includes(kind)) { const least = Math.min(...al.map(p => p.st.haunted || 0)); let l = lead.filter(p => p.pid !== S.lastHit && (p.st.haunted || 0) < least + 2 && (kind !== "smudge" || Object.values(p.seen).some(f => !["mine", "clear"].includes(f))) && (kind !== "puff" || p.candles) && (kind !== "pocket" || handOf(p.pid).length > 1)); if (!l.length) { kind = "scatter"; } else { const cross = [...l].sort((a, b) => b.gr - a.gr)[0], z = rnd(); who = cross.gr > 1 && (z < .5 || kind === "revenge") ? cross : z < .8 ? l[0] : pick(l); S.lastHit = who.pid; } }
       const o = { h: kind, p: who?.pid || null, o: {} }; const H = W.haunt[kind], X = o.o; if (who) X.n = who.name;
-      if (kind === "lock") { const r = pick([0, 1, 2, 3, 4, 5, 6, 7, 8]); X.r = W.rooms[r]; o.r = r; }
+      if (kind === "lock") { const r = pick([0, 1, 2, 3, 4, 5, 6, 7, 8]); X.r = CARDS["r" + r].the; o.r = r; } if (kind === "revenge") X.r = CARDS.r7.the;
       if (kind === "swap") { const [a, b] = mix(al.length > 1 ? al : S.players); o.a = a.pid; o.b = b.pid; X.n = a.name; X.m = b.name; }
       if (kind === "law") X.law = usedPick("laws", W.laws);
-      say(pick(H.s), X); o.t = H.t; o.d = fill(H.d, X);
+      const why = who && who.gr > 1 && who.grWhy ? fill(W.grudge.why, { why: who.grWhy, n: who.name }) : ""; if (why) who.gr--; say(why + pick(H.s), X); o.t = H.t; o.d = fill(H.d, X);
       if (who) stat(who, "haunted");
       if (who && WARD.includes(kind) && who.candles > 0) { o.ward = true; o.w = fill(W.threat[kind], X); return step("ward", o); }
       log(`${H.t}! ${o.d}`, "ghost");
@@ -144,7 +177,7 @@ const Engine = (() => {
       if (k === "lock") S.fx.lock = { r: o.r, until }; if (k === "dark") S.fx.dark = { until: S.turn + n }; if (k === "reverse") { S.dir = -S.dir; S.at = (S.at + 2 * S.dir + 2 * n) % n; } // so the next person isn't the one who has just been
       if (k === "swap") { const a = P(o.a), b = P(o.b);[a.node, b.node] = [b.node, a.node]; a.free = b.free = true; }
       if (k === "scatter") { const rs = mix([0, 1, 2, 3, 4, 5, 6, 7, 8].filter(r => r !== S.fx.lock?.r)); alive().forEach((q, i) => { q.node = "r" + rs[i % rs.length]; q.free = true; }); }
-      if (k === "slow") p.slow = 1; if (k === "puff") give(p, -2);
+      if (k === "revenge") { p.node = "r7"; p.free = false; p.slow = 1; } if (k === "slow") p.slow = 1; if (k === "puff") give(p, -2);
       if (k === "smudge") { const l = mix(Object.keys(p.seen).filter(c => !["mine", "clear"].includes(p.seen[c]))).slice(0, 2); l.forEach(c => { p.smudged.push([c, p.seen[c]]); delete p.seen[c]; }); }
       if (k === "pocket") { const c = pick(handOf(p.pid)); S.where[c] = "ghost"; p.seen[c] = "ghost"; o.took = c; }
       if (k === "possess") S.fx.possess = { until, p: pick(alive()).pid, lies: 0 };
@@ -185,7 +218,7 @@ const Engine = (() => {
       if (o.g === "vote") { const n = {}; Object.values(r).forEach(x => n[x.pick] = (n[x.pick] || 0) + 1); const top = Math.max(0, ...Object.values(n)); o.votes = n; won = ps.filter(p => r[p.pid] && n[r[p.pid].pick] === top && top > 1); }
       else if (o.g === "act" || o.g === "draw") { if (o.got) won = ps; } else won = ps.filter(p => r[p.pid]?.ok);
       won.forEach(p => { give(p, 1); });
-      const best = o.g === "vote" || o.star ? null : won.sort((a, b) => (r[b.pid].score || 0) - (r[a.pid].score || 0))[0]; if (best) stat(best, "wins"); if (o.got && o.star) stat(P(o.star), "wins");
+      const best = o.g === "vote" || o.star ? null : won.sort((a, b) => (r[b.pid].score || 0) - (r[a.pid].score || 0))[0]; if (best) { stat(best, "wins"); grudge(best, 1, `beating me at ${o.t}`); } if (o.got && o.star) stat(P(o.star), "wins");
       const beat = o.g === "vote" ? null : won.length >= o.need; const res = { g: o.g, t: o.t, won: won.map(p => p.pid), best: best?.pid || o.got && o.star || null, beat, res: r, votes: o.votes, ans: o.g === "missing" ? o.shelf[o.gone] : o.star ? o.data[o.star].word : "", data: o.data };
       if (beat) { const p = P(res.best); if (!p.ghost) { const c = pick(handOf("ghost").filter(c => !p.seen[c]).concat()); if (c) { see(p, c, "ghost"); res.card = c; } else { res.bonus = give(p, 1); } } say(pick(W.beat)); log(`You beat Lord Gloam at ${o.t}. ${p.ghost ? "" : res.card ? `${p.name} was best, and sees a card from his pocket.` : `${p.name} was best.`}`, "ghost"); }
       else if (beat === false) { S.ms = Math.min(S.len, S.ms + S.len / 20); say(pick(W.lost)); log(`Lord Gloam wins ${o.t}. The night jumps forward 30 minutes.`, "ghost"); }
@@ -209,10 +242,10 @@ const Engine = (() => {
         case "hurry": if (k === "move" && mine && p.candles && !st.plus) { give(p, -1); st.plus = 1; st.n += 2; st.reach = reach(p, st.n); } return;
         case "here": if (k === "roll" && mine && p.free && p.node[0] === "r") askStep(p); return;
         case "go": if (k === "move" && mine && m.n in st.reach) { arrive(p, m.n); } return;
-        case "seance": if (k === "roll" && mine && p.candles >= 3) { const c = pick(handOf("ghost").filter(c => !p.seen[c])); if (!c) return; give(p, -3); see(p, c, "ghost"); say("Get out of my pockets, {n}! That's private!", { n: p.name }); log(`${p.name} holds a séance and looks in Lord Gloam's pocket.`, "ghost"); step("shown", { p: pid, seance: true, cards: [["ghost", c]] }); } return;
+        case "seance": if (k === "roll" && mine && p.candles >= 3) { const c = pick(handOf("ghost").filter(c => !p.seen[c])); if (!c) return; give(p, -3); see(p, c, "ghost"); say("Get out of my pockets, {n}! That's private!", { n: p.name }); log(`${p.name} holds a séance and looks in Lord Gloam's pocket.`, "ghost"); grudge(p, 2, "going through my pockets"); step("shown", { p: pid, seance: true, cards: [["ghost", c]] }); } return;
         case "dog": if (["roll", "ask", "after"].includes(k) && mine && p.dog > 0) { const c = pick(unseen(p)); if (!c) return; p.dog--; see(p, c, "dog"); p.fetched = { id: ++S.n, c }; log(`Biscuit the dog fetches something for ${p.name}.`); emit("dog"); } return;
         case "ask": if (k === "ask" && mine && deck(m.s) && m.s[0] === "s" && deck(m.w) && m.w[0] === "w") ask(p, m.s, m.w); return;
-        case "show": if (k === "show" && p && st.has[pid] && !st.gave[pid] && (st.has[pid].includes(m.c) || m.c === "lie" && S.fx.possess?.p === pid)) show(p, m.c); return;
+        case "show": if (k === "show" && p && st.has[pid] && !st.gave[pid] && (st.has[pid].includes(m.c) || m.c === "lie" && (S.fx.possess?.p === pid || S.mole?.p === pid && S.mole.lies > 0))) show(p, m.c); return;
         case "find": if (k !== "find" || !mine) return;
           if (st.f === "puzzle" && st.ok == null) { st.ok = m.a === st.q.a; if (st.ok) give(p, 2); log(st.ok ? `${p.name} solves it and wins two candles.` : `${p.name} gets it wrong.`); return; }
           if (st.f === "door") { if (st.rooms.includes(m.r)) arrive(p, m.r); return; }
@@ -221,12 +254,18 @@ const Engine = (() => {
         case "ok": if ((k === "shown") && mine) return step("after", { p: pid }); if (k === "wrong" || k === "haunt") return k === "wrong" ? nextTurn() : turn(); if (k === "result") return turn(); return;
         case "end": if (k === "after" && mine) nextTurn(); return;
         case "accuse": if (["roll", "ask", "after", "move"].includes(k) && mine && full(m.g)) accuse(p, m.g); return;
-        case "ward": if (k === "ward" && mine) { const o = { ...st }; delete o.k; delete o.id; if (m.v && p.candles) { give(p, -1); log(`${p.name} holds up a candle, and Lord Gloam backs away.`, "ghost"); step("haunt", { ...o, ward: "yes", d: `${p.name} held up a candle, and Lord Gloam had to back away. Nothing happens!` }); } else { log(`${o.t}! ${o.d}`, "ghost"); apply({ ...o, ward: "" }); } } return;
+        case "ward": if (k === "ward" && mine) { const o = { ...st }; delete o.k; delete o.id; if (m.v && p.candles) { give(p, -1); log(`${p.name} holds up a candle, and Lord Gloam backs away.`, "ghost"); grudge(p, 1, "waving that candle at me"); step("haunt", { ...o, ward: "yes", d: `${p.name} held up a candle, and Lord Gloam had to back away. Nothing happens!` }); } else { log(`${o.t}! ${o.d}`, "ghost"); apply({ ...o, ward: "" }); } } return;
         case "pass": if (k === "pass" && st.who.includes(pid) && S.where[m.c] === pid) { st.gave[pid] = m.c; if (st.who.every(id => st.gave[id])) passed(); } return;
         case "game": if (k === "game" && p && !st.res[pid] && !st.star) { st.res[pid] = { ok: !!m.ok, score: +m.score || 0, note: String(m.note || "").slice(0, 60), pick: P(m.pick) ? m.pick : undefined }; if (st.who.every(id => st.res[id])) score(); } else if (k === "game" && st.star && (pid === st.star || !p) && m.got != null) { st.got = !!m.got; score(); } return;
         case "spook": if (k === "spook" && mine) { const q = P(m.who); if (!q || q.ghost || q === p) return; if (m.v === "puff") give(q, -1); else if (m.v === "slow") q.slow = 1; else if (m.v === "throw") { q.node = "r" + pick([0, 1, 2, 3, 4, 5, 6, 7, 8]); q.free = false; } else return; stat(q, "haunted"); log(`The ghost of ${p.name} ${m.v === "puff" ? `blows out one of ${q.name}'s candles` : m.v === "slow" ? `sticks ${q.name}'s slippers to the floor` : `throws ${q.name} into another room`}.`, "ghost"); nextTurn(); } return;
         case "final": if (k === "final" && p && !p.ghost && !S.final.g[pid] && full(m.g)) { S.final.g[pid] = { s: m.g.s, w: m.g.w, r: m.g.r }; if (alive().every(x => S.final.g[x.pid])) finish(); } return;
         case "reveal": if (k === "over" && st.n < 5) { st.n++; emit("reveal", st.n); } return;
+        case "unmask": if (k === "unmask" && p && !S.mole.g[pid] && P(m.who) && m.who !== pid) { S.mole.g[pid] = m.who; if (S.players.every(x => S.mole.g[x.pid])) finish(); } return;
+        /* the accomplice's secret mischief. It looks as if he did it */
+        case "mole": { const M = S.mole, q = P(m.who); if (!M || M.p !== pid || p.ghost || M.uses < 1 || S.turn - M.last < S.players.length || ["intro", "final", "unmask", "over"].includes(k)) return;
+          if (m.v === "lock") { if (S.fx.lock) return; const r = int(9); S.fx.lock = { r, until: S.turn + S.players.length + 1 }; if (k === "move") st.reach = reach(P(st.p), st.n); if (st.rooms) st.rooms = st.rooms.filter(x => x !== "r" + r); say("Another door locked. I do enjoy a nice click."); log(`Lord Gloam has locked ${CARDS["r" + r].the} for a round.`, "ghost"); }
+          else if (!q || q.ghost) return; else if (m.v === "puff") { give(q, -1); say("Whoops! Mind the draught, {n}.", { n: q.name }); log(`Lord Gloam blows out one of ${q.name}'s candles.`, "ghost"); } else if (m.v === "slow") { q.slow = 1; say("Something sticky on your slippers, {n}?", { n: q.name }); log(`Lord Gloam puts treacle in ${q.name}'s slippers. Their next roll is cut in half.`, "ghost"); } else return;
+          M.uses--; M.last = S.turn; emit("spook"); return; }
         case "skip": return skip();
       }
     }
@@ -234,36 +273,37 @@ const Engine = (() => {
     function skip() {
       const st = S.step, k = st?.k, p = P(st?.p), a = (t, o = {}) => act(p?.pid, { t, ...o });
       if (k === "intro" || k === "ready") return act(null, { t: "ready" }); if (["roll", "move", "ask", "after", "find", "spook"].includes(k)) return nextTurn(); if (k === "show") { for (const id of Object.keys(st.has)) if (S.step === st) act(id, { t: "show", c: pick(st.has[id]) }); return; } if (["shown", "wrong", "haunt", "result"].includes(k)) return p ? a("ok") : act(null, { t: "ok" });
-      if (k === "ward") return a("ward", { v: 0 }); if (k === "pass") { st.who.forEach(id => st.gave[id] ||= pick(handOf(id))); return passed(); } if (k === "game") { if (st.star) st.got = false; return score(); } if (k === "final") return finish(); if (k === "over") return act(null, { t: "reveal" });
+      if (k === "ward") return a("ward", { v: 0 }); if (k === "pass") { st.who.forEach(id => st.gave[id] ||= pick(handOf(id))); return passed(); } if (k === "game") { if (st.star) st.got = false; return score(); } if (k === "final" || k === "unmask") return finish(); if (k === "over") return act(null, { t: "reveal" });
     }
     /* call this a few times a second. dt is real time in milliseconds */
     function tick(dt) {
-      if (!S.on || S.over || S.pause) return; const st = S.step; st.t0 = (st.t0 || 0) + dt; if (!["intro", "final"].includes(st.k)) S.ms = Math.min(S.len, S.ms + dt);
-      if (st.k === "game" || st.k === "final") { st.left -= dt; if (st.left <= 0) return st.k === "game" ? score() : finish(); }
+      if (!S.on || S.over || S.pause) return; const st = S.step; st.t0 = (st.t0 || 0) + dt; if (!["intro", "final", "unmask"].includes(st.k)) S.ms = Math.min(S.len, S.ms + dt);
+      if (["game", "final", "unmask"].includes(st.k)) { st.left -= dt; if (st.left <= 0) return st.k === "game" ? score() : finish(); }
       if (["roll", "move", "ask", "show"].includes(st.k) && st.t0 > 50000 && !st.nag) { st.nag = 1; say(pick(W.idle), { n: name(st.k === "show" ? Object.keys(st.has).find(id => !st.gave[id]) : st.p) }); }
-      if (st.k === "after" && !st.nag && st.t0 > 1500) { st.nag = 1; if (S.turn - (S.lastTaunt || 0) > 3 && S.turn + 1 < S.next && rnd() < .4) { S.lastTaunt = S.turn; say(pick(W.taunt), { n: pick(S.players).name }); } }
+      if (st.k === "after" && !st.nag && st.t0 > 1500) { st.nag = 1; if (S.tellMole) { S.tellMole = false; say(W.mole.found); log(W.mole.found, "big"); return; } if (S.cross) { const c = P(S.cross); S.cross = ""; say(pick(W.grudge.start), { n: c.name }); return; } if (S.jokes?.length && S.turn - (S.lastTaunt || 0) > 2 && rnd() < .3) { const [w, x] = S.jokes.shift(); S.lastTaunt = S.turn; say(pick(W[w]).split("{x}").join(x)); return; } if (S.turn - (S.lastTaunt || 0) > 3 && S.turn + 1 < S.next && rnd() < .4) { S.lastTaunt = S.turn; say(pick([...W.taunt, ...K().taunt, ...K().taunt]), { n: pick(S.players).name }); } }
     }
 
     /* what one phone is allowed to know */
     function view(pid) {
-      const p = P(pid), st = S.step, pub = S.players.map(q => ({ pid: q.pid, name: q.name, color: q.color, band: q.band, node: q.node, candles: q.candles, ghost: q.ghost, cards: S.on ? handOf(q.pid).length : 0, known: q.seen ? known(q) : 0, off: q.off, skip: q.skip }));
+      const p = P(pid), st = S.step, pub = S.players.map(q => ({ pid: q.pid, name: q.name, color: q.color, band: q.band, node: q.node, candles: q.candles, ghost: q.ghost, cards: S.on ? handOf(q.pid).length : 0, known: q.seen ? known(q) : 0, off: q.off, skip: q.skip, gr: q.gr }));
       if (!S.on) return { lobby: true, players: pub, me: p && { pid, name: p.name, band: p.band } };
       let o = st && { id: st.id, k: st.k, p: st.p }; const mine = st?.p === pid;
       if (o) {
         if (st.k === "move") Object.assign(o, { die: st.die, n: st.n, plus: st.plus, reach: st.reach }); if (st.k === "ask") o.r = st.r;
         if (st.k === "find") Object.assign(o, { f: st.f, text: st.text, ok: st.ok }, mine ? { q: st.q, rooms: st.rooms, who: st.who, card: st.card, from: st.from } : {});
-        if (st.k === "show") { o.q = Q(st.q); o.wait = Object.keys(st.has).filter(id => !st.gave[id]); if (st.has[pid]) { o.has = st.has[pid]; o.gave = st.gave[pid]; o.lie = S.fx.possess?.p === pid; } } if (st.k === "shown") { o.q = Q(st.q); o.seance = st.seance; o.cards = st.cards.map(([id, c]) => [id, mine ? c : ""]); }
+        if (st.k === "show") { o.q = Q(st.q); o.wait = Object.keys(st.has).filter(id => !st.gave[id]); if (st.has[pid]) { o.has = st.has[pid]; o.gave = st.gave[pid]; o.lie = S.fx.possess?.p === pid ? "possessed" : S.mole?.p === pid && S.mole.lies > 0 ? "mole" : ""; } } if (st.k === "shown") { o.q = Q(st.q); o.seance = st.seance; o.cards = st.cards.map(([id, c]) => [id, mine ? c : ""]); }
         if (st.k === "wrong") Object.assign(o, { out: st.out }); if (["ward", "haunt", "pass"].includes(st.k)) { Object.assign(o, { h: st.h, t: st.t, d: st.k === "ward" ? st.w : st.d }); if (mine && st.took) o.took = st.took; if (st.whisper?.[pid]) o.whisper = st.whisper[pid]; if (st.got?.[pid]) o.got = st.got[pid]; if (st.k === "pass") { o.gave = !!st.gave[pid] || !st.who.includes(pid); o.wait = st.who.filter(id => !st.gave[id]); } if (st.h === "possess" && S.fx.possess) o.you = S.fx.possess.p === pid; }
         if (["ready", "game"].includes(st.k)) { Object.assign(o, { g: st.g, t: st.t, d: st.d, star: st.star, data: st.data[pid], opts: st.opts, ask: st.q, ans: st.g === "missing" ? st.shelf[st.gone] : undefined, done: !!st.res[pid], ready: !!st.ready[pid] }); }
         if (st.k === "result") Object.assign(o, { t: st.t, g: st.g, won: st.won.includes(pid), best: st.best, beat: st.beat, note: st.res[pid]?.note, card: st.best === pid ? st.card : null, bonus: st.best === pid ? st.bonus : 0, ans: st.g === "riddle" ? st.data[pid].o[st.data[pid].a] : st.g === "cipher" ? st.data[pid].w : st.g === "safe" ? String(st.data[pid].a) : st.ans });
-        if (st.k === "final") Object.assign(o, { first: S.final.first, done: !!S.final.g[pid] }); if (st.k === "over") Object.assign(o, { n: st.n, rank: st.n >= 5 ? S.over.rank : null, solved: S.over.solved, sol: st.n >= 5 ? S.sol : null });
+        if (st.k === "final") Object.assign(o, { first: S.final.first, done: !!S.final.g[pid] }); if (st.k === "unmask") o.done = !!S.mole.g[pid]; if (st.k === "over") Object.assign(o, { mole: st.n >= 5 ? S.over.mole : null, n: st.n, rank: st.n >= 5 ? S.over.rank : null, solved: S.over.solved, sol: st.n >= 5 ? S.sol : null });
       }
-      return { players: pub, order: S.order, dir: S.dir, deck: S.deck, step: o, clear: handOf("clear"), ghostN: handOf("ghost").length, lock: S.fx.lock?.r, dark: !!S.fx.dark, law: S.law && { t: S.law.t, used: S.law.by.includes(pid) }, claim: S.claim && { ...S.claim }, log: S.log.slice(-14), qs: S.fx.dark ? [] : S.qs.slice(-24), pause: !!S.pause,
-        me: p && { pid, name: p.name, band: p.band, color: p.color, node: p.node, hand: handOf(pid), seen: S.fx.dark ? {} : p.seen, marks: S.fx.dark ? {} : p.marks, smudged: p.smudged.length, candles: p.candles, wrong: p.wrong, ghost: p.ghost, slow: p.slow, free: p.free && p.node[0] === "r", ready: p.ready, dog: p.dog, fetched: p.fetched, errand: p.errand, can: handOf("ghost").some(c => !p.seen[c]), help: help(p), close: help(p) && !S.fx.dark && ["s", "w", "r"].every(k => S.deck[k].filter(c => !p.seen[c]).length === 1) } };
+      const story = {}; for (const [c, x] of Object.entries(S.story)) if (x.lvl) story[c] = { why: x.why, alibi: statement(c, 1), saw: x.lvl > 1 ? statement(c, 2) : "", of: x.lvl > 1 ? x.of : "", there: x.lvl > 1 ? x.there : null, secret: x.lvl > 2 ? x.secret : "" };
+      return { caseId: S.caseId, names: S.names, story, said: S.said, players: pub, order: S.order, dir: S.dir, deck: S.deck, step: o, clear: handOf("clear"), ghostN: handOf("ghost").length, lock: S.fx.lock?.r, dark: !!S.fx.dark, law: S.law && { t: S.law.t, used: S.law.by.includes(pid) }, claim: S.claim && { ...S.claim }, log: S.log.slice(-14), qs: S.fx.dark ? [] : S.qs.slice(-24), pause: !!S.pause,
+        me: p && { pid, name: p.name, band: p.band, color: p.color, node: p.node, hand: handOf(pid), seen: S.fx.dark ? {} : p.seen, marks: S.fx.dark ? {} : p.marks, smudged: p.smudged.length, candles: p.candles, wrong: p.wrong, ghost: p.ghost, slow: p.slow, free: p.free && p.node[0] === "r", ready: p.ready, dog: p.dog, fetched: p.fetched, errand: p.errand, mole: S.mole?.p === pid && !p.ghost ? { uses: S.mole.uses, lies: S.mole.lies, wait: S.turn - S.mole.last < S.players.length, known: S.mole.known } : null, can: handOf("ghost").some(c => !p.seen[c]), help: help(p), close: help(p) && !S.fx.dark && ["s", "w", "r"].every(k => S.deck[k].filter(c => !p.seen[c]).length === 1) } };
     }
-    return { S, act, tick, view, minute, tier, handOf, right, haunt, reach };
+    return { S, K, act, tick, view, minute, tier, handOf, right, haunt, reach };
   }
-  const fresh = () => ({ v: 1, n: 0, on: false, players: [], used: {} });
-  return { make, fresh, CARDS, LINKS, LAND, LEN, GAMES, TIERS, COLORS };
+  const fresh = () => ({ v: 2, n: 0, on: false, players: [], used: {} });
+  return { make, fresh, load, CS, CARDS, LINKS, LAND, LEN, GAMES, TIERS, COLORS };
 })();
 if (typeof module !== "undefined") module.exports = Engine;
