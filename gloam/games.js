@@ -45,5 +45,16 @@ const SideGames = (() => {
       const t = setInterval(() => { if (buf.length) { send({ t: "ink", l: buf }); buf = []; } }, 120); box.querySelector("#c").onclick = () => { x.clearRect(0, 0, 600, 450); buf = []; send({ t: "ink", clear: 1 }); }; box.querySelector("#y").onclick = () => done({ got: true }); return () => clearInterval(t);
     }
   };
+  /* real-life clues: this phone's piece of the puzzle, and somewhere to type the answer */
+  G.hunt = (box, st, act) => {
+    const d = st.data || {}, T = { things: "What do the first letters spell?", torn: "What's the word?", mirror: "What is it?" }[st.h];
+    if (st.got) { box.innerHTML = `<p class="bigt">Yes! Now somebody fetch one: ${esc(st.got)}.</p><p>Hold it up to the big screen.</p><button>It's here</button>`; box.querySelector("button").onclick = () => act({ t: "fetched" }); return; }
+    const piece = st.h === "things" ? (d.l || []).map((x, i) => `<p class="bigt">${esc(x.q)}</p><p class="muted">${x.n.replace(/ /g, "").length} letters${x.n.includes(" ") ? `, ${x.n.split(" ").length} words` : ""}</p><button class="plain" data-i="${i}">I can't find it. What is it?</button>`).join("") + `<p>Bring it to the big screen. Put everyone's things in a row, and swap them round until their first letters spell a word.</p>`
+      : st.h === "torn" ? `<div class="torn"><svg viewBox="${d.i * 300} 0 300 300" role="img" aria-label="Your piece of the torn note"><text x="${d.n * 150}" y="205" textLength="${d.n * 300 - 60}" lengthAdjust="spacingAndGlyphs" text-anchor="middle">${esc(d.w)}</text></svg></div><p>Lay all the phones side by side and swap them round until you can read it.</p>`
+      : `<p class="mirror" style="transform:scale(-1,${d.flip ? -1 : 1})">${esc(d.q)}</p><p>Piece ${d.i} of ${d.n}. Take it to a mirror, then put your pieces together.</p>`;
+    box.innerHTML = `${piece}<label>${T}<input autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" maxlength="24"></label><button data-go>Try it</button><p class="muted">Anyone can type the answer.</p>`;
+    box.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { b.outerHTML = `<p class="bigt">${esc(d.l[b.dataset.i].n)}. Haven't got one? Write the word on some paper instead.</p>`; });
+    const i = box.querySelector("input"), go = () => { if (i.value.trim()) act({ t: "hunt", w: i.value }); }; box.querySelector("[data-go]").onclick = go; i.onkeydown = e => { if (e.key === "Enter") go(); };
+  };
   return G;
 })();
