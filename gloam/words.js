@@ -110,6 +110,12 @@ const WORDS = {
     candle: "You find a candle down the back of a sofa.", candles: "A whole box of candles! Take two.", puzzle: "There's a riddle scratched into the wall. Solve it to win two candles.", door: "A bookcase swings open. You can come out in any room you like.",
     peek: "There's a hole in the wall. You can peek at one card in someone's hand.", web: "You walk face first into a cobweb. Your next roll is cut in half.", draught: "A cold draught blows out one of your candles.", letter: "You find a torn letter. It proves that one of the cards is innocent."
   },
+  /* another murder, when they solve one early. at: when each one happened */
+  twist: {
+    at: ["at eleven o'clock", "at midnight", "at one o'clock"], lose: "You solved some of my murders, but not the last one. So I'm staying! I'll be in the walls. Goodnight, detectives!", solved: "Oh, bravo, {n}. Yes. That's exactly how I was murdered. The first time.",
+    say: ["Did I not mention it? I was murdered twice that night. It was a very busy evening. New murderer, new weapon, new room. Off you go!", "All right, all right. Three times. I was murdered three times. I'm not proud of it. This really is the last one."],
+    log: ["He was murdered twice! There's a second mystery to solve.", "He was murdered three times! There's one more mystery to solve."]
+  },
   /* real-life clues. things: an object for each letter, with an easy riddle and a harder one. words are spelled by first letters, one letter for each player (or two each for two players) */
   hunt: {
     words: { 3: ["WEB", "FOG", "BUG", "MUG"], 4: ["TOMB", "CROW", "LOCK", "FROG", "MOTH", "HOWL", "CLUE"], 5: ["GHOST", "TORCH", "MOUTH"], 6: ["BUTLER", "GROUCH"] },
