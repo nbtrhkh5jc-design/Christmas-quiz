@@ -89,12 +89,14 @@ function seatMarks() { if (!$("#on0")) return; for (let i = 0; i < 4; i++) $("#o
 function keepSeats() { store.set("names", [0, 1, 2, 3].map(seatName)); store.set("roles", [0, 1, 2, 3].map(i => $("#role" + i).value)); store.set("pids", pids); seatMarks(); }
 /* phones that joined on the start screen belong to the players with the same names in a saved game */
 function claimSeats() { S.players.forEach(p => { const i = [0, 1, 2, 3].find(k => same(seatName(k), p.name) && pids[k]); if (i !== undefined) p.pid = pids[i]; }); }
+/* a phone that joins once a game is going (the practice, say) keeps its seat on the start screen for the next one */
+function keepSeat(p, id) { const nm = store.get("names", null) || []; let i = [0, 1, 2, 3].find(k => same(nm[k], p.name)); if (i === undefined && !nm[p.tok]) i = p.tok; if (i === undefined) return; pids = pids.map(x => x === id ? "" : x); pids[i] = id; store.set("pids", pids); }
 function joined(id, m) {
   const name = String(m.name || "").trim().slice(0, 14), role = ROLES[m.role] ? m.role : "";
   if (S && !$("#table").hidden) {
     let p = S.players.find(x => x.pid === id); const free = S.players.filter(x => !Live.has(x));
     if (!p) p = m.seat && free.find(x => x.name === m.seat) || free.find(x => same(x.name, name)); if (!p) return Live.reply(id, { t: "pick", names: free.map(x => x.name) });
-    p.pid = id; save(); Live.reply(id, { t: "hi", name: p.name, game: true }); sendSecrets(p); Live.sync(p); if (kept && m.pic !== kept.id) sendKeepsake(p); render(); return;
+    p.pid = id; S.players.forEach(x => { if (x !== p && x.pid === id) x.pid = ""; }); save(); keepSeat(p, id); Live.reply(id, { t: "hi", name: p.name, game: true }); sendSecrets(p); Live.sync(p); if (kept && m.pic !== kept.id) sendKeepsake(p); render(); return;
   }
   if (!$("#name0")) return; let i = pids.indexOf(id); const known = i >= 0; if (m.t === "back") return seatMarks();
   const free = [0, 1, 2, 3].filter(k => !(pids[k] && Live.online(pids[k]) && pids[k] !== id));
@@ -225,7 +227,7 @@ async function spoils(w, l) {
 async function countLoot() {
   if (!S.players.some(p => p.loot.length || squaresOf(p))) return; const full = p => new Set(p.loot).size === TRINKETS.length, worth = p => p.loot.length * 2 + (full(p) ? 10 : 0) + squaresOf(p) * 2 + rules(p).length * 5;
   await ask({ type: "luck", title: "Counting up", say: "My bell! My cog! My lovely squares! You've had them all night? You're worse than I am. I'm almost proud.", html: `<div class="res">${S.players.map(p => `<div><span>${esc(p.name)} ${p.loot.map(icon).join(" ")}${full(p) ? "<small>All six trinkets: 10 extra</small>" : ""}${squaresOf(p) ? `<small>${squaresOf(p) === 1 ? "1 square" : squaresOf(p) + " squares"}${rules(p).length ? `, and rules ${rules(p).map(q => QUARTER[q]).join(" and ")}: ${rules(p).length * 5} extra` : ""}</small>` : ""}</span><span>${s_(worth(p))}</span></div>`).join("")}</div>`, btns: [{ t: "Cash them in", c: "gold" }] });
-  S.players.forEach((p, i) => { p.boost = false; if (worth(p)) gain(p, worth(p), i); });
+  S.players.forEach((p, i) => { p.boost = false; if (worth(p)) gain(p, worth(p), i); }); S.fin.loot = 1; save();
 }
 /* ---- family questions and gossip: typed in by the family, kept on this device ---- */
 const typed = () => store.get("family", []), family = () => [...typed(), ...sent().flatMap(x => (x.q || []).map(q => ({ ...q, not: x.n, by: x.n })))], gossip = () => own("gossip");
@@ -352,7 +354,7 @@ setInterval(() => {
   if (S && !S.over && !$("#table").hidden) { if (S.endAt) S.el = Math.max(S.el, S.len - ((S.endAt - Date.now()) / 6e4 - FINALE)); else if (!S.pause && !document.hidden) S.el += dt / 60; clock(); if (S.el >= S.next && popWaiter) popWaiter(); }
   realMidnight();
 }, 1000);
-const save = () => store.set("game", S);
+const save = () => { if (S && !S.done) store.set("game", S); };
 /* background music: soft at the board, softer under a card, and out of the way when the Count talks or a game is on */
 setInterval(() => { const quiet = !S || S.pause || S.over || $("#table").hidden || Snd.playing || document.querySelector(".arena,#mid,#keepv") || !store.get("bed", true); Snd.bed(quiet ? 0 : window.speechSynthesis?.speaking ? .03 : $("#sheet").hidden ? .2 : .07); }, 400);
 
@@ -720,23 +722,23 @@ function step(p, n) { p.q.step++; p.q.hints = 0; p.st.lock++; if (n) gain(p, n);
 async function missionReveal(title) {
   for (const p of S.players.filter(x => x.m)) {
     const v = await ask({ type: "count", title: `${title}: ${p.name}`, to: [p], html: big(p.m) + `<p>${esc(p.name)}, did you manage it?</p>`, btns: [{ t: "Yes, and nobody noticed: 5", v: 5, c: "gold" }, { t: "Yes, but I was spotted: 2", v: 2 }, { t: "No", v: 0, c: "plain" }] });
-    if (v) { p.st.mission++; gain(p, v); } p.m = "";
+    if (v) { p.st.mission++; gain(p, v); } p.m = ""; save();
   }
 }
 async function vault() {
   await entrance(); await ask({ type: "count", title: "The vault", say: "You found my vault! It doesn't matter. Four locks, four keys. You'll never do it.", html: big("One at a time, tell the vault your key. Anyone without one gets a last look at their clue."), btns: [{ t: "To the vault", c: "gold" }] });
-  let all = true;
-  for (const p of S.players) {
+  const F = S.fin; let all = true;
+  for (const [i, p] of S.players.entries()) {
     if (!p.q) { all = false; continue; }
-    const q = p.q, key = q.own ? "" : q.steps[4].ans, typed = q.own ? await ask({ type: "mid", title: `${p.name}'s lock`, to: [p], html: q.step > 4 ? big(`${p.name}, read your key out loud from your screen.`) : big(`${q.step} of 5 codes are in. If you've cracked the last clue, type its code. If not, you'll have to break the lock.`) + `<input type="text" id="vk" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Four-digit code"><p id="ve" role="alert"></p>`, btns: [{ t: "Turn the key", v: 1, c: "gold" }, ...(q.step > 4 ? [] : [{ t: "Break the lock with a forfeit", v: 0, c: "plain" }])], mount(sh, end) { const i = sh.querySelector("#vk"); if (i) sh.querySelector('[data-b="0"]').onclick = () => { if ([0, 1, 2, 3].some(h => proof(q.seed, 4, h) === i.value.trim())) end(1); else { Snd.play("bad"); sh.querySelector("#ve").textContent = "The key sticks. It needs the code from the very last clue."; } }; } }) : await ask({ type: "mid", title: `${p.name}'s lock`, to: [], html: big(q.step > 4 ? "Type your key." : `You've opened ${q.step} of your 5 clues. If you've worked out the key, type it. If not, you'll have to break the lock.`) + `<input type="text" id="vk" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" aria-label="Your key"><p id="ve" role="alert"></p>`, btns: [{ t: "Turn the key", c: "gold" }, { t: "Break the lock with a forfeit", v: 0, c: "plain" }], mount(sh, end) { sh.querySelector('[data-b="0"]').onclick = () => { if (letters(sh.querySelector("#vk").value) === key) end(1); else { Snd.play("bad"); sh.querySelector("#ve").textContent = "The key sticks. Check your notes and try again."; } }; } });
-    if (typed) { if (q.step < 5) p.st.lock += 5 - q.step; q.step = 5; Snd.play("boom"); gain(p, 5); } else { all = false; await forfeit(p, "break the lock"); }
-    if (q.step > 1) { const n = q.obj.toLowerCase(), v = await ask({ type: "luck", title: `${q.left}, look around your seat`, html: big(`${p.name} was secretly told to hide ${/^[aeiou]/.test(n) ? "an" : "a"} ${n} near you. Is it there?`), btns: [{ t: "It's here!", v: 1, c: "gold" }, { t: "No sign of it", v: 0, c: "plain" }] }); if (v) gain(p, 3); }
+    const q = p.q, key = q.own ? "" : q.steps[4].ans; if (!F["lock" + i]) { const typed = q.own ? await ask({ type: "mid", title: `${p.name}'s lock`, to: [p], html: q.step > 4 ? big(`${p.name}, read your key out loud from your screen.`) : big(`${q.step} of 5 codes are in. If you've cracked the last clue, type its code. If not, you'll have to break the lock.`) + `<input type="text" id="vk" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="Four-digit code"><p id="ve" role="alert"></p>`, btns: [{ t: "Turn the key", v: 1, c: "gold" }, ...(q.step > 4 ? [] : [{ t: "Break the lock with a forfeit", v: 0, c: "plain" }])], mount(sh, end) { const i = sh.querySelector("#vk"); if (i) sh.querySelector('[data-b="0"]').onclick = () => { if ([0, 1, 2, 3].some(h => proof(q.seed, 4, h) === i.value.trim())) end(1); else { Snd.play("bad"); sh.querySelector("#ve").textContent = "The key sticks. It needs the code from the very last clue."; } }; } }) : await ask({ type: "mid", title: `${p.name}'s lock`, to: [], html: big(q.step > 4 ? "Type your key." : `You've opened ${q.step} of your 5 clues. If you've worked out the key, type it. If not, you'll have to break the lock.`) + `<input type="text" id="vk" autocomplete="off" autocorrect="off" autocapitalize="characters" spellcheck="false" aria-label="Your key"><p id="ve" role="alert"></p>`, btns: [{ t: "Turn the key", c: "gold" }, { t: "Break the lock with a forfeit", v: 0, c: "plain" }], mount(sh, end) { sh.querySelector('[data-b="0"]').onclick = () => { if (letters(sh.querySelector("#vk").value) === key) end(1); else { Snd.play("bad"); sh.querySelector("#ve").textContent = "The key sticks. Check your notes and try again."; } }; } });
+    if (typed) { if (q.step < 5) p.st.lock += 5 - q.step; q.step = 5; Snd.play("boom"); gain(p, 5); F["lock" + i] = 1; save(); } else { F["lock" + i] = F.broke = 1; save(); await forfeit(p, "break the lock"); } }
+    if (q.step > 1 && !F["hid" + i]) { const n = q.obj.toLowerCase(), v = await ask({ type: "luck", title: `${q.left}, look around your seat`, html: big(`${p.name} was secretly told to hide ${/^[aeiou]/.test(n) ? "an" : "a"} ${n} near you. Is it there?`), btns: [{ t: "It's here!", v: 1, c: "gold" }, { t: "No sign of it", v: 0, c: "plain" }] }); if (v) gain(p, 3); F["hid" + i] = 1; save(); }
   }
-  const n = all ? 4 : 2; await ask({ type: "luck", title: "The vault swings open", html: big(all ? `Every lock opened with its proper key. Everyone gets ${n} sparks.` : `It's open, more or less. Everyone gets ${n} sparks.`), btns: [{ t: "Grab them", c: "gold" }] }); S.players.forEach((p, i) => gain(p, n, i));
+  if (F.broke) all = false; const n = all ? 4 : 2; await ask({ type: "luck", title: "The vault swings open", html: big(all ? `Every lock opened with its proper key. Everyone gets ${n} sparks.` : `It's open, more or less. Everyone gets ${n} sparks.`), btns: [{ t: "Grab them", c: "gold" }] }); S.players.forEach((p, i) => gain(p, n, i)); F.vault = 1; save();
 }
 /* the reveal, saved for the very end: the clues, the vote, then the truth */
 async function unmask() {
-  const t = S.players[S.tr.i], rest = S.players.filter(p => p !== t); S.tr.done = true;
+  const t = S.players[S.tr.i], rest = S.players.filter(p => p !== t);
   await ask({ type: "count", title: "There's a traitor!", say: COUNT.traitor, html: big("Since half-time, one of you has secretly been helping the Count. Now you have to work out who."), btns: [{ t: "Who?!", c: "gold" }] });
   await ask({ type: "count", title: "Think back", html: big("The Count gave his helper three jobs. Did you see anybody do these?") + `<ul class="clue">${S.tr.jobs.map(i => `<li>${esc(TASKS[i][1])}</li>`).join("")}</ul><p>Talk it over for two minutes. The traitor is allowed to fib.</p>`, secs: 120, btns: [{ t: "We're ready to vote", c: "gold" }] });
   if (!Live.any()) await ask({ type: "count", title: "On three, point!", html: big("Everybody point at the person you suspect, all at once. Then keep pointing while we count the votes."), btns: [{ t: "We're pointing", c: "gold" }] });
@@ -744,8 +746,8 @@ async function unmask() {
   for (const [p, v] of await votes("Who is the traitor?", "Who has been helping the Count?", p => S.players.filter(o => o !== p))) if (v === t && p !== t) { right.push(p); n++; }
   await ask({ type: "count", title: "Would the traitor please stand up?", html: big("Three... two... one..."), btns: [{ t: "They're standing!", c: "gold" }] }); await entrance();
   const caught = n * 2 >= rest.length, say = caught ? `Oh, ${t.name}. You had one job. Well, three. And they caught you!` : `Magnificent, ${t.name}! Right under their noses! I've never been so proud.`; t.st.traitor = 1;
-  if (caught) { await ask({ type: "count", title: `It was ${t.name}!`, say, html: big(`The family caught the traitor. ${t.name} must do a forfeit, and everyone who guessed right wins 3 sparks.`), btns: [{ t: "Caught!", c: "gold" }] }); right.forEach((p, i) => gain(p, 3, i)); await forfeit(t, "the traitor's forfeit"); }
-  else { const jobs = await ask({ type: "count", title: `It was ${t.name}!`, say, html: big(`${t.name} got away with it, and wins 2 sparks for every job done.`) + `<p>${esc(t.name)}, be honest. How many did you manage?</p>`, btns: [0, 1, 2, 3].map(v => ({ t: v ? String(v) : "None", v, c: v === 3 ? "gold" : v ? "" : "plain" })) }); if (jobs) gain(t, jobs * 2); right.forEach((p, i) => gain(p, 3, i)); }
+  if (caught) { await ask({ type: "count", title: `It was ${t.name}!`, say, html: big(`The family caught the traitor. ${t.name} must do a forfeit, and everyone who guessed right wins 3 sparks.`), btns: [{ t: "Caught!", c: "gold" }] }); right.forEach((p, i) => gain(p, 3, i)); S.tr.done = true; save(); await forfeit(t, "the traitor's forfeit"); }
+  else { const jobs = await ask({ type: "count", title: `It was ${t.name}!`, say, html: big(`${t.name} got away with it, and wins 2 sparks for every job done.`) + `<p>${esc(t.name)}, be honest. How many did you manage?</p>`, btns: [0, 1, 2, 3].map(v => ({ t: v ? String(v) : "None", v, c: v === 3 ? "gold" : v ? "" : "plain" })) }); if (jobs) gain(t, jobs * 2); right.forEach((p, i) => gain(p, 3, i)); S.tr.done = true; }
   save();
 }
 /* a real prize, hidden in the house by whoever set up the game */
@@ -892,7 +894,7 @@ async function begin(resumed) {
   while (alive(g)) {
     if (S.el >= S.len) return finale(g);
     if (!S.env && S.turns >= S.players.length) { await envelopes(); if (!alive(g)) return; }
-    if (!S.half && S.el >= S.len / 2) { S.half = true; await entrance(); if (S.missions === 1) { await ask({ type: "count", title: "Half-time confessions", say: "Before you eat, a little honesty. Who has been behaving strangely?", html: big("Time to reveal your secret missions."), btns: [{ t: "Confess", c: "gold" }] }); await missionReveal("Secret mission"); S.players.forEach(giveMission); S.missions = 2; } if (!alive(g)) return; S.pause = true; await ask({ type: "count", title: "Half-time", to: [], show: true, say: COUNT.half, html: big(S.endAt ? "Ten minutes, no more. The clock keeps running, so you still finish on time." : "The clock is paused. Top up the drinks, raid the snacks, then come back to beat him.") + "", btns: [{ t: "We're back", c: "gold" }] }); if (S.missions === 2) await secondHalf(); if (!alive(g)) return; S.pause = false; S.players.forEach(sendSecrets); }
+    if (!S.half && S.el >= S.len / 2) { await entrance(); if (S.missions === 1) { await ask({ type: "count", title: "Half-time confessions", say: "Before you eat, a little honesty. Who has been behaving strangely?", html: big("Time to reveal your secret missions."), btns: [{ t: "Confess", c: "gold" }] }); await missionReveal("Secret mission"); S.players.forEach(giveMission); S.missions = 2; save(); } if (!alive(g)) return; S.pause = true; await ask({ type: "count", title: "Half-time", to: [], show: true, say: COUNT.half, html: big(S.endAt ? "Ten minutes, no more. The clock keeps running, so you still finish on time." : "The clock is paused. Top up the drinks, raid the snacks, then come back to beat him.") + "", btns: [{ t: "We're back", c: "gold" }] }); if (S.missions === 2) await secondHalf(); if (!alive(g)) return; S.half = true; S.pause = false; save(); S.players.forEach(sendSecrets); }
     if (!S.late && S.el >= S.len - S.len / 9) { S.late = true; await entrance(); await ask({ type: "count", title: "Double sparks!", say: COUNT.last, html: big("Every win is worth double until the clock strikes."), btns: [{ t: "Quick, roll!", c: "gold" }] }); }
     if (!S.bribed && S.el > S.len * .3 && fund() >= S.goal * .45) await bribe(); else if (!S.tantrum && fund() >= S.goal * .85) await tantrum();
     if (!alive(g)) return; save();
@@ -931,15 +933,15 @@ async function turn(g) {
 
 /* ---- the end ---- */
 async function finale(g) {
-  S.over = true; S.rule = ""; S.late = false; render(); $("#act").innerHTML = "<h2>The clock has struck</h2>"; await entrance();
+  S.over = true; S.rule = ""; S.late = false; S.fin ??= {}; const F = S.fin; save(); render(); $("#act").innerHTML = "<h2>The clock has struck</h2>"; await entrance();
   if (S.tr && !S.tr.done && S.missions === 2) { await unmask(); if (!alive(g)) return; }
-  if (S.players.some(p => p.m)) { await missionReveal("Secret mission"); if (!alive(g)) return; } if (S.env) { await vault(); if (!alive(g)) return; }
-  await treasure(); if (!alive(g)) return; await countLoot(); if (!alive(g)) return; await entrance();
-  await ask({ type: "count", title: "The final bet", say: COUNT.end, html: big("Everyone gets one last question. Choose your bet before you see it. Right wins your bet again. Wrong loses it."), btns: [{ t: "Bring it on", c: "gold" }] });
+  if (S.players.some(p => p.m)) { await missionReveal("Secret mission"); if (!alive(g)) return; } if (S.env && !F.vault) { await vault(); if (!alive(g)) return; }
+  await treasure(); if (!alive(g)) return; if (!F.loot) await countLoot(); if (!alive(g)) return; await entrance();
+  if (S.players.some((p, i) => !F["bet" + i])) await ask({ type: "count", title: "The final bet", say: COUNT.end, html: big("Everyone gets one last question. Choose your bet before you see it. Right wins your bet again. Wrong loses it."), btns: [{ t: "Bring it on", c: "gold" }] });
   for (const [i, p] of S.players.entries()) {
-    S.turn = i; render(); const half = Math.ceil(p.sparks / 2);
+    if (F["bet" + i]) continue; S.turn = i; render(); const half = Math.ceil(p.sparks / 2);
     const bet = await ask({ type: "mid", title: `${p.name}, place your bet`, to: [p], html: big(`You have ${s_(p.sparks)}.`), btns: [{ t: "Play it safe: 2", v: Math.min(2, p.sparks), c: "plain" }, { t: `Half: ${half}`, v: half }, { t: `Everything: ${p.sparks}`, v: p.sparks, c: "gold" }] }); if (!alive(g)) return;
-    p.boost = false; if (await askQ(p, "The final question", `${p.name} is playing for ${s_(bet)}.`)) { p.st.q++; gain(p, bet); } else if (alive(g)) lose(p, bet); if (!alive(g)) return;
+    p.boost = false; if (await askQ(p, "The final question", `${p.name} is playing for ${s_(bet)}.`)) { p.st.q++; gain(p, bet); } else if (alive(g)) lose(p, bet); if (!alive(g)) return; F["bet" + i] = 1; save();
   }
   const won = fund() >= goal(), w = by(p => p.sparks);
   if (!won) { await entrance(); await ask({ type: "count", title: `${fund()} sparks. You needed ${goal()}.`, say: COUNT.lost, html: big("On three, everybody shout HAPPY NEW YEAR as loudly as you can."), btns: [{ t: "We shouted!", c: "gold" }] }); }
@@ -948,12 +950,13 @@ async function finale(g) {
 async function strike(g, from, next) {
   const F = $("#full"); F.hidden = false;
   for (let i = from; i > 0; i--) { F.innerHTML = `<div class="num">${i}</div>`; Live.big(i); Snd.play(i < 4 ? "bong" : "bing"); await sleep(1000); if (!alive(g)) return; }
-  store.del("game"); Fire.show(26); const y = new Date(Date.now() + 864e5 * 20).getFullYear(); Live.big("XII", `Happy New Year ${y}!`);
+  Fire.show(26); const y = new Date(Date.now() + 864e5 * 20).getFullYear(); Live.big("XII", `Happy New Year ${y}!`);
   F.innerHTML = `<div class="num" style="font-size:clamp(90px,26vmin,260px)">XII</div><h1>Happy New Year ${y}!</h1><p class="big">Hugs, cheers and a very loud Auld Lang Syne.</p><button class="btn gold" id="crown">${next}</button>`;
   for (let i = 0; i < 4; i++) setTimeout(() => alive(g) && Snd.play("bong"), i * 1200); setTimeout(() => alive(g) && Snd.syne(), 5200);
   await new Promise(r => { $("#crown").onclick = r; }); return alive(g);
 }
 function end(w, won) {
+  S.done = true; store.del("game");
   const F = $("#full"), rank = S.players.slice().sort((a, b) => b.sparks - a.sparks), tied = rank.filter(p => p.sparks === rank[0].sparks);
   const aw = [["dare", "Daredevil", "Dares done"], ["q", "Brainbox", "Questions right"], ["forfeit", "Best sport", "Forfeits done"], ["duel", "Duel champion", "Duels won"], ["late", "Last-minute hero", "Sparks won in the final stretch"], ["mission", "Master spy", "Secret missions done"], ["lock", "Escape artist", "Clues cracked"], ["steal", "Light fingers", "Trinkets taken"], ["war", "Conqueror", "Squares won in battle"], ["pass", "Chief chicken", "Passes used"], ["emoji", "Emoji expert", "Emoji puzzles solved"], ["traitor", "The Count's traitor", ""]].map(([k, t, l]) => { const p = by(o => o.st[k] || 0); return p.st[k] ? [t, p.name, l ? `${l}: ${p.st[k]}` : "Working for him since half-time"] : null; }).filter(Boolean);
   const title = tied.length > 1 ? `${tied.map(p => p.name).join(" and ")} share it!` : `${w.name} wins the night!`;
@@ -1038,7 +1041,7 @@ function midnight() {
   if (mnOn) return; mnOn = true; const F = document.createElement("div"); F.style.cssText = "position:fixed;inset:0;z-index:55;background:#042429;display:grid;place-content:center;justify-items:center;text-align:center;gap:16px;padding:20px"; F.id = "mid";
   const now = new Date(), T = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1), was = S && S.pause; if (S) S.pause = true; let prev = null;
   const btn = `<button class="btn plain" id="mb">Back to the game</button>`; F.innerHTML = `<h1 id="mt" style="font-size:clamp(30px,5vw,60px)">The real midnight is coming</h1><div id="mc" style="font:400 clamp(64px,17vw,210px)/1 var(--display);color:var(--gold);font-variant-numeric:tabular-nums"></div>${btn}`; document.body.append(F);
-  const close = () => { clearInterval(iv); mnOn = false; if (S) S.pause = was; F.remove(); };
+  const close = () => { clearInterval(iv); mnOn = false; if (T - Date.now() <= 6e4) mnDone = true; if (S) S.pause = was; F.remove(); };
   const tick = () => { const s = Math.ceil((T - Date.now()) / 1000); if (s === prev) return; prev = s;
     if (s <= 0) { clearInterval(iv); mnDone = true; const y = T.getMonth() === 0 && T.getDate() === 1 ? " " + T.getFullYear() : ""; $("#mt").textContent = "Happy New Year" + y + "!"; $("#mc").textContent = "XII"; Fire.show(40); let n = 0; const b = setInterval(() => { Snd.play("bong"); if (++n >= 12) { clearInterval(b); setTimeout(() => Snd.syne(), 1500); } }, 1400); return; }
     const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; $("#mc").textContent = s <= 60 ? s : (h ? h + ":" + String(m).padStart(2, "0") : m) + ":" + String(s % 60).padStart(2, "0"); if (s <= 10) Snd.play("bing"); };
